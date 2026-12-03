@@ -50,7 +50,7 @@ export class Renderer {
     for (const s of this.smokeObjs) this.scene.remove(s.g); this.smokeObjs = []; for (const n of this.nadeObjs.values()) this.scene.remove(n); this.nadeObjs.clear();
   }
   buildWorld(world) {
-    QL = this.ql >= 1 ? 1 : 0; this.groundAt = (x, z, y) => world.ground(x, z, y + 1); this.clearObjectives();
+    QL = this.ql >= 1 ? 1 : 0; if (this.qAcc) this.qAcc.warm = 4; this.groundAt = (x, z, y) => world.ground(x, z, y + 1); this.clearObjectives();
     this.clearWorld(); this.world = world;
     const th = world.map.theme, G = new THREE.Group(); this.worldGroup = G; this.scene.add(G);
     this.scene.fog = new THREE.FogExp2(th.fog[0], th.fog[1]);
@@ -364,7 +364,7 @@ export class Renderer {
   }
   setLevel(l) {
     this.ql = l; this.r.toneMapping = l >= 1 ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; this.r.toneMappingExposure = 1.05;
-    if (this.post.level !== l) this.post.build(l); this.applyEnv(); this.qAcc = { t: 0, n: 0, good: 0 };
+    if (this.post.level !== l) this.post.build(l); this.applyEnv(); this.qAcc = { t: 0, n: 0, good: 0, warm: 3 };
   }
   async applyEnv() {
     if (!this.scene) return; if (this.ql < 1) { this.scene.environment = null; this.vmScene.environment = null; if (this.sky) this.sky.visible = true; if (this.dayBg) this.scene.background = this.dayBg; this.r.shadowMap.autoUpdate = false; return; }
@@ -377,9 +377,9 @@ export class Renderer {
   }
   /** called each frame: in auto mode steps the post/env tier up or down by measured frame rate (materials switch at the next map load) */
   autoTick(dt) {
-    if (!this.auto || dt <= 0 || dt > 3) return; const a = this.qAcc; a.t += dt; a.n++;
-    if (a.t < 2.5) return; const fps = a.n / a.t; a.t = 0; a.n = 0;
-    if (fps < 46 && this.ql > 0) { localStorage.setItem('sz.qcap', String(this.ql - 1)); localStorage.setItem('sz.ql', String(this.ql - 1)); this.setLevel(this.ql - 1); }
+    if (!this.auto || dt <= 0 || dt > 3) return; const a = this.qAcc; if ((a.warm ??= 3) > 0) { a.warm -= dt; return; } a.t += dt; a.n++;
+    if (a.t < 2.5) return; const fps = a.n / a.t; a.t = 0; a.n = 0; a.bad = fps < 46 ? (a.bad || 0) + 1 : 0;
+    if (a.bad >= 2 && this.ql > 0) { localStorage.setItem('sz.qcap', String(this.ql - 1)); localStorage.setItem('sz.ql', String(this.ql - 1)); this.setLevel(this.ql - 1); }
     else if (fps >= 58 && this.ql < Math.min(2, +(localStorage.getItem('sz.qcap') ?? 2))) { if (++a.good >= 2) { localStorage.setItem('sz.ql', String(this.ql + 1)); const g = 0; this.setLevel(this.ql + 1); } }
     else a.good = 0;
     this.fpsNow = fps;
