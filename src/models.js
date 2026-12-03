@@ -50,10 +50,10 @@ export async function loadModels() {
   if (store.ready) return store;
   const sol = await load('real/Soldier.glb');
   // two team looks from the one realistic rig: shared, tinted materials per team (desert tan raiders, slate-blue guardians)
-  for (const [team, col] of [['R', 0xd8ccb2], ['G', 0xa9bbd6]]) {
+  for (const [team, col] of [['R', [1.45, 1.25, 0.98]], ['G', [0.98, 1.12, 1.4]]]) {
     const mats = new Map(); const sc = SkeletonUtils.clone(sol.scene);
     sc.traverse((o) => { if (o.isMesh) { o.material = (mats.get(o.material) || mats.set(o.material, o.material.clone()).get(o.material)); } });
-    for (const m of mats.values()) { m.color.setHex(col); m.roughness = 0.8; m.metalness = 0.05; }
+    for (const m of mats.values()) { m.color.setRGB(col[0], col[1], col[2], THREE.LinearSRGBColorSpace); m.roughness = 0.8; m.metalness = 0.05; }
     store.chars[team] = { scene: sc, animations: sol.animations };
   }
   const names = Object.keys(GUN_FILES);
