@@ -1,0 +1,15 @@
+import { chromium } from 'playwright';
+const URL = process.env.URL || 'http://localhost:4173/';
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 760 } });
+const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+await p.goto(URL); await p.waitForSelector('#solo'); await p.screenshot({ path: '/tmp/s1.png' });
+await p.click('#solo'); await p.waitForSelector('#go'); await p.screenshot({ path: '/tmp/s2.png' });
+await p.click('#go'); await p.waitForTimeout(3000);
+console.log(JSON.stringify(await p.evaluate(() => { const s = __sz.state(); return { ph: s.phase, fps: s.fps, me: s.me, n: s.players.length }; })));
+await p.screenshot({ path: '/tmp/s3.png' });
+await p.evaluate(() => __sz.skipFreeze()); await p.waitForTimeout(6000);
+await p.screenshot({ path: '/tmp/s4.png' });
+console.log(JSON.stringify(await p.evaluate(() => { const s = __sz.state(); return { ph: s.phase, fps: s.fps, feed: s.feed.length, players: s.players.slice(0, 4) }; })));
+console.log('errors', errs);
+await b.close();

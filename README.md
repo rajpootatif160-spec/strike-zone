@@ -1,0 +1,37 @@
+# Strike Zone
+
+A tactical 5v5 first-person shooter that runs in the browser. Play against bots, or create a room and send friends a link (up to 10 players, bots fill empty slots). Original game: no third-party maps, models, textures or sounds.
+
+**Play:** https://rajpootatif160-spec.github.io/strike-zone/
+
+## Features
+- **FPS controls:** pointer-lock mouse look, WASD, jump, crouch, sprint, walk, reload, weapon slots, scoreboard. Capsule-vs-grid collision with gravity, step-up, ramps and jumpable crates.
+- **12 original maps** generated from data (`src/maps.js`): Dune Market (desert town), Depot 9 (warehouse), Frostline (snowy outpost), Skyline (city rooftops), Verdant Ruins (jungle temple), Underpass (metro station), Harbor Rust (dockyard), Highrise (office), Ironkeep (castle), Millbrook (village), Red Mesa (canyon), Neon Alley (night city). Each has two team spawns, lanes, two bomb-site areas (A/B), cover, raised platforms with ramps, a theme (sky, fog, sun, procedural textures, props) and an A* nav grid for bots. All maps are about 80×90 m.
+- **Weapons:** knife, P9 and Hawk .50 pistols, Viper SMG, Breacher 12 shotgun, Falcon AR and Tempest rifles (full-auto with recoil patterns), Longbow sniper (scope), HE, flashbang and smoke grenades, Kevlar and helmet. Viewmodels, muzzle flash, tracers, bullet-hole decals, hit markers, 4× headshots, damage falloff, armor penetration, one synthesized sound per weapon.
+- **Economy and buy phase:** $800 start, kill rewards by weapon, round win $3250, loss $1400 (+$500 per loss streak), 15 s buy phase per round (B opens the shop). Purchases are validated by the host. Bots buy too.
+- **Modes:** Elimination rounds (first to 3/5/8/13) or Team Deathmatch (respawn after 3 s with spawn protection, kill limit 25/40/60).
+- **Bots:** Easy, Normal or Hard. A* navigation, field of view and line of sight (smoke blocks it), reaction delay, aim error that settles over time, recoil control, strafing, retreating to cover when hurt, investigating gunfire and damage, team callouts.
+- **Online:** PeerJS WebRTC, host-authoritative. Clients send inputs at 60 Hz and the host simulates and sends snapshots at 20 Hz. Clients predict their own movement with server reconciliation, interpolate other players 100 ms behind, and the host lag-compensates hitscan. There's a lobby with team picking and a host-chosen map and mode, plus chat in the lobby and in game. Late joiners drop in, and the game shows a message when a player or the host leaves.
+- **HUD:** health, armor, money, ammo, dynamic crosshair, kill feed, round timer, team scores with alive pips, minimap, damage direction, scoreboard (Tab), match-end screen (K/D, headshots, damage, MVP), local Elo rating.
+- **Settings:** sensitivity, FOV, volume, shadows, resolution scale, FPS counter (F2). Phones get a "best on desktop" notice and basic touch controls.
+
+## Controls
+WASD move · Space jump · C crouch · Shift sprint · X walk · Mouse aim · Left click fire · Right click scope or heavy stab · R reload · 1/2/3 primary, pistol, knife · 4 or G grenades (press again to cycle) · Q last weapon · Wheel switch · B shop · Tab scores · Enter chat · Esc menu · F2 FPS
+
+## Run locally
+```bash
+npm install
+npm run dev                        # http://localhost:5173
+npm run build && npx vite preview  # production build
+node tests/maps.mjs                # validates all maps (spawns, sites, nav reachability)
+node tests/sim.mjs                 # headless 5v5 bot matches on every map
+URL=http://localhost:4173/ node tests/e2e.mjs   # Playwright + SwiftShader end-to-end (solo + 2-player online)
+```
+
+## Code layout
+`world.js` grid world, collision, ray casts, A* · `maps.js` map generator, themes, map list · `movement.js` shared player movement · `sim.js` authoritative game simulation (rounds, economy, weapons, grenades, lag compensation) · `bots.js` bot AI · `game.js` client and host loop, prediction, interpolation, events · `render.js` Three.js scene, models, viewmodel, effects · `hud.js` HUD · `net.js` PeerJS · `main.js` menus and lobby · `sound.js` WebAudio synth · `textures.js` procedural canvas textures
+
+## Assets and licenses
+- All textures are drawn procedurally on canvas at runtime. Models are built from primitive geometry in code, and all sounds are synthesized with WebAudio. No external image, model or audio files are used, so there are no third-party asset licenses.
+- Libraries: [three.js](https://github.com/mrdoob/three.js) (MIT) and [PeerJS](https://github.com/peers/peerjs) (MIT). Online play uses the free public PeerJS signaling server.
+- "Strike Zone", its maps and its weapon names are original and not affiliated with any other game.
