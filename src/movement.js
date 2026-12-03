@@ -62,5 +62,5 @@ export function move(world, p, inp, dt, speedMul = 1, frozen = false) {
   if (p.og && !wasOg) { p.land = Math.min(1, -vyBefore / 9); if (!jumpHeld) p.hop = false; } else if (p.land) p.land = 0;
   if (p.og && !jumpHeld) p.hop = false;
 }
-export const headY = (p) => 1.45 * bodyH(p) / 1.8; // centre of the head hitbox above the feet (matches the soldier model's head)
-export const HEAD_R = 0.3;
+export const headY = (p) => 1.57 * bodyH(p) / 1.8; // centre of the head hitbox above the feet (matches the soldier model's head)
+export const HEAD_R = 0.22;

@@ -341,7 +341,7 @@ export class Game {
       this.camRoll = C.roll + Math.cos(C.bob) * 0.0045 * bobAmp; }
     this.R.cam.position.set(eye[0], eye[1], eye[2]);
     this.R.cam.rotation.set(pitch + (alive ? punch[0] * 0.5 * D2R : 0) + C.land * 0.6 + (alive ? (C.kick || 0) : 0), yaw + (alive ? punch[1] * 0.5 * D2R + (Math.random() - 0.5) * (C.shake || 0) * 0.006 : 0), this.camRoll || 0, 'YXZ');
-    const fov = (scoped ? WEAPONS.longbow.scope : this.app.settings.fov) + (scoped ? 0 : C.fovk);
+    const fov = (scoped ? WEAPONS.longbow.scope : this.app.settings.fov * (1 - 0.22 * (this.vm?.ads || 0))) + (scoped ? 0 : C.fovk);
     if (Math.abs(this.R.cam.fov - fov) > 0.01) { this.R.cam.fov = fov; this.R.cam.updateProjectionMatrix(); }
     inp.zoom = scoped ? 0.3 : 1;
     this.camPos = eye;
@@ -370,7 +370,7 @@ export class Game {
     // viewmodel
     if (m) { const wid = m.sl === 4 ? 'nade_' + m.ns : m.inv[m.sl - 1] || 'knife'; this.vm.set(wid, this.myTeam); if (m.sl !== this.curSlot) { if (this.curSlot) this.lastSlot = this.curSlot; this.curSlot = m.sl; if (this.slotReq === m.sl) this.slotReq = 0; } }
     this.vm.root.visible = !!alive;
-    this.vm.update(dt, mySp, m && m.rl > 0, scoped); this.vm.root.rotation.z = (this.cf?.roll || 0) * 2.5; this.vm.root.position.y = -(this.cf?.dip || 0) * 0.35;
+    this.vm.update(dt, mySp, m && m.rl > 0, scoped, alive && !!(this.input.mouse & 2)); this.vm.root.rotation.z = (this.cf?.roll || 0) * 2.5; this.vm.root.position.y = -(this.cf?.dip || 0) * 0.35;
     // flash blindness ring
     if (m && m.bl > 1.4 && this.blPrev <= 1.4) play('ring', 0.8); this.blPrev = m ? m.bl : 0;
     // HUD

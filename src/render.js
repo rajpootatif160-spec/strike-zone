@@ -373,7 +373,7 @@ export class Renderer {
     if (day) { const sky = await loadSky(); if (sky && this.ql >= 1 && this.world?.map?.theme === th) { this.dayBg ||= this.scene.background; this.scene.background = sky; this.scene.backgroundIntensity = 1; if (this.sky) this.sky.visible = false; } }
     if (!this.envTex) { this.envTex = await (this.envP ||= loadEnv(this.r).catch(() => null)); }
     if (this.envTex && this.ql >= 1) { this.scene.environment = this.envTex; this.scene.environmentIntensity = 0.5; this.vmScene.environment = this.envTex; this.vmScene.environmentIntensity = 0.8;
-      this.vmScene.traverse((o) => { if (o.material?.isMeshStandardMaterial && !o.material.userData.vmTuned) { o.material.userData.vmTuned = 1; o.material.metalness = Math.max(o.material.metalness, 0.55); o.material.roughness = Math.min(o.material.roughness, 0.42); } }); }
+      this.vmScene.traverse((o) => { if (o.material?.isMeshStandardMaterial && !o.material.userData.vmTuned && !o.material.userData.pbr) { o.material.userData.vmTuned = 1; o.material.metalness = Math.max(o.material.metalness, 0.55); o.material.roughness = Math.min(o.material.roughness, 0.42); } }); }
   }
   /** called each frame: in auto mode steps the post/env tier up or down by measured frame rate (materials switch at the next map load) */
   autoTick(dt) {
@@ -442,60 +442,113 @@ export class Renderer {
     }
     this.fx = this.fx.filter((f) => f.life > 0);
   }
-  tuneVm() { this.vmScene.traverse((o) => { if (o.material?.isMeshStandardMaterial && !o.material.userData.vmTuned) { o.material.userData.vmTuned = 1; o.material.metalness = Math.max(o.material.metalness, 0.55); o.material.roughness = Math.min(o.material.roughness, 0.42); o.material.needsUpdate = true; } }); }
+  tuneVm() { this.vmScene.traverse((o) => { if (o.material?.isMeshStandardMaterial && !o.material.userData.vmTuned && !o.material.userData.pbr) { o.material.userData.vmTuned = 1; o.material.metalness = Math.max(o.material.metalness, 0.55); o.material.roughness = Math.min(o.material.roughness, 0.42); o.material.needsUpdate = true; } }); }
   render(dt = 0.016) { this.autoTick(dt); if (this.ql >= 1 && this.vmScene.environment && (this.vmTick = (this.vmTick || 0) + 1) % 30 === 1) this.tuneVm(); this.r.clear(); if (this.post.level) this.post.render(dt); else this.r.render(this.scene, this.cam); this.r.clearDepth(); if (this.vm && this.vm.visible) this.r.render(this.vmScene, this.vmCam); }
 }
 
 // ---------- first-person viewmodel ----------
+// ---- first-person arms: camo sleeves, gloved hands, two-bone IK from the shoulders to grip points on the gun ----
+const camoCache = {};
+function camoTex(team) {
+  if (camoCache[team]) return camoCache[team];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), r = rng(team === 'R' ? 7 : 11);
+  const pal = team === 'R' ? ['#857158', '#6f5d46', '#584a37', '#9a8768', '#463a2b'] : ['#454f5a', '#38414b', '#525e6a', '#2c333b', '#5f6b77'];
+  x.fillStyle = pal[0]; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 160; i++) { x.fillStyle = pal[1 + (i % 4)]; x.globalAlpha = 0.85; x.beginPath(); const cx = r() * 256, cy = r() * 256, rad = 6 + r() * 22; for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, rr = rad * (0.6 + r() * 0.6); x.lineTo(cx + Math.cos(a) * rr * 1.4, cy + Math.sin(a) * rr); } x.fill(); }
+  x.globalAlpha = 0.12; for (let i = 0; i < 2500; i++) { x.fillStyle = r() < 0.5 ? '#000' : '#fff'; x.fillRect(r() * 256, r() * 256, 1, 1); }
+  for (let yy = 0; yy < 256; yy += 2) { x.globalAlpha = 0.05; x.fillStyle = '#000'; x.fillRect(0, yy, 256, 1); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1, 2); t.anisotropy = 4; return (camoCache[team] = t);
+}
+const UPY = new THREE.Vector3(0, 1, 0);
+function limb(m, a, b, r0, r1) { // place a unit cylinder mesh from a to b
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length(); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UPY, d.normalize()); m.scale.set(1, L, 1); void r0; void r1;
+}
+function solveElbow(S, T, L1, L2, pole) {
+  const d0 = S.distanceTo(T), d = Math.min(d0, (L1 + L2) * 0.999), dir = new THREE.Vector3().subVectors(T, S).normalize();
+  const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const p = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+  return S.clone().addScaledVector(dir, a).addScaledVector(p, h);
+}
 export class ViewModel {
-  constructor(R) { this.R = R; this.root = new THREE.Group(); R.vmScene.add(this.root); R.vm = this.root; this.cur = null; this.t = 0; this.kick = 0; this.sw = 0; this.slash = 0; this.bob = 0; this.flT = 0;
-    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex('rgba(255,245,200,1)', 'rgba(255,150,30,0)'), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); this.flash.scale.setScalar(0.28); this.flash.visible = false; }
+  constructor(R) { this.R = R; this.root = new THREE.Group(); R.vmScene.add(this.root); R.vm = this.root; this.cur = null; this.t = 0; this.kick = 0; this.sw = 0; this.slash = 0; this.bob = 0; this.flT = 0; this.ads = 0; this.rlT = 0; this.swX = 0; this.swY = 0;
+    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex('rgba(255,245,200,1)', 'rgba(255,150,30,0)'), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); this.flash.scale.setScalar(0.22); this.flash.visible = false;
+    const nl = new THREE.TextureLoader(), base = import.meta.env.BASE_URL; this.fabN = nl.load(base + 'tex/plaster_n.jpg'); this.fabN.wrapS = this.fabN.wrapT = THREE.RepeatWrapping; this.fabN.repeat.set(2, 3);
+    this.gloveM = new THREE.MeshStandardMaterial({ color: 0x2b2c2e, roughness: 0.82, metalness: 0.05, normalMap: this.fabN, normalScale: new THREE.Vector2(0.6, 0.6) });
+    this.padM = new THREE.MeshStandardMaterial({ color: 0x45474a, roughness: 0.6, metalness: 0.05 });
+    this.cuffM = new THREE.MeshStandardMaterial({ color: 0x1e1f21, roughness: 0.9 });
+    for (const m of [this.gloveM, this.padM, this.cuffM]) m.userData.pbr = 1;
+  }
+  // a gloved fist in gun-local space wrapped round a vertical pistol grip (right) or the horizontal handguard (left)
+  hand(parent, left, pos, rot) {
+    const h = new THREE.Group(); h.position.copy(pos); h.rotation.copy(rot); parent.add(h); const G = this.gloveM;
+    const sph = (r, x, y, z, sx = 1, sy = 1, sz = 1, m = G) => { const o = new THREE.Mesh(this.sphG ||= new THREE.SphereGeometry(1, 16, 12), m); o.scale.set(r * sx, r * sy, r * sz); o.position.set(x, y, z); h.add(o); return o; };
+    if (!left) {
+      sph(0.03, 0.006, -0.004, 0.006, 1.05, 1.6, 1.3); // palm + back of hand round the grip
+      sph(0.022, 0.02, 0.0, 0.012, 0.7, 1.4, 1.1, this.padM); // knuckle pad on the back
+      for (let i = 0; i < 3; i++) sph(0.0115, -0.004, 0.012 - i * 0.021, -0.03, 1.6, 0.95, 0.95); // fingers wrapped in front of the grip
+      const tf = sph(0.01, 0.0, 0.03, -0.045, 0.9, 0.9, 2.2); tf.rotation.x = 0.3; // trigger finger along the guard
+      const th = sph(0.011, -0.024, 0.026, -0.008, 0.9, 0.9, 2.6); th.rotation.x = 0.35; // thumb over the left side
+    } else {
+      sph(0.032, -0.01, -0.012, 0, 1.2, 0.9, 1.5); // palm under the handguard
+      for (let i = 0; i < 4; i++) sph(0.011, -0.03, 0.004, -0.03 + i * 0.019, 0.9, 1.4, 0.9); // fingers wrapping the left side
+      const th = sph(0.011, 0.024, 0.006, 0.01, 0.9, 0.9, 2.4); th.rotation.x = -0.2;
+    }
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.035, 16), this.cuffM); h.add(cuff);
+    if (!left) { cuff.position.set(0.008, -0.05, 0.03); cuff.rotation.x = 0.75; } else { cuff.position.set(-0.005, -0.03, 0.05); cuff.rotation.x = 1.3; }
+    return h;
+  }
   set(id, team) {
     const key = id + team; if (this.cur === key) return; this.cur = key; this.sw = 1;
-    this.root.clear(); const g = new THREE.Group(); this.gun = g; this.root.add(g); g.scale.setScalar(0.72);
-    const lm = (c) => new THREE.MeshLambertMaterial({ color: c });
-    const B = (w, h, d, c, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lm(c)); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
-    const Cy = (r, l, c, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 10), lm(c)); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
-    const sleeve = team === 'R' ? 0xb8683a : 0x2f5f9e, glove = 0x2a2a2a, metal = 0x2b2d31, wood = 0x7a5232, steel = 0x9aa0a8;
-    let muz = -0.6;
-    // arms
-    B(0.075, 0.075, 0.3, sleeve, 0.05, -0.13, 0.13, 0.45); B(0.065, 0.07, 0.09, glove, 0.02, -0.06, -0.02);
-    const gk = id && id.startsWith('nade') ? 'nade' : id, glb = gk && GUN_FILES[gk] && cloneGun(gk);
-    if (glb) {
-      const S = gk === 'nade' ? 1.2 : gk === 'knife' ? 1.3 : 0.62, c = GUN_FILES[gk];
-      glb.scale.setScalar(S); glb.rotation.set(0, Math.PI, 0); glb.position.set(0, 0.02, 0); g.add(glb);
-      muz = -c.len * S * (0.5 + (c.fwd ?? 0.28)) - 0.02;
-      const long = !['p9', 'hawk', 'knife', 'nade'].includes(gk);
-      B(0.055, 0.06, 0.1, glove, 0.0, -0.05, 0.02); B(0.04, 0.04, 0.06, glove, 0.0, -0.01, 0.07); B(0.07, 0.07, 0.3, sleeve, 0.03, -0.1, 0.2, 0.3);
-      if (long) { B(0.07, 0.07, 0.08, glove, -0.01, -0.03, -c.len * S * 0.45); const fa = B(0.075, 0.075, 0.34, sleeve, -0.07, -0.11, -c.len * S * 0.45 + 0.17, 0.5); fa.rotation.y = 0.45; }
-      this.flash.position.set(0, 0.04, muz); g.add(this.flash); return;
-    }
-    if (id === 'knife') { B(0.03, 0.04, 0.12, 0x222222, 0, 0, -0.02); const bl = B(0.012, 0.05, 0.26, steel, 0, 0.005, -0.2); bl.scale.y = 1; muz = -0.3; }
-    else if (id && id.startsWith('nade')) { const c = id === 'nade_he' ? 0x3a5a2a : id === 'nade_flash' ? 0xb0b0b0 : 0x4a4a4a; const s = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), lm(c)); s.position.set(0, 0.02, -0.04); g.add(s); B(0.03, 0.04, 0.03, 0x888888, 0, 0.08, -0.04); }
-    else if (id === 'p9' || id === 'hawk') { const big = id === 'hawk'; B(0.05, 0.06, big ? 0.28 : 0.22, big ? 0x9a9ea6 : metal, 0, 0.03, -0.1); B(0.045, 0.12, 0.06, 0x1d1d1d, 0, -0.04, -0.01, 0.25); muz = big ? -0.25 : -0.22; }
-    else {
-      const L = id === 'longbow' ? 0.95 : id === 'breacher' ? 0.8 : id === 'viper' ? 0.5 : 0.7;
-      B(0.07, 0.1, L * 0.55, id === 'tempest' ? 0x3d4a3a : id === 'falcon' ? 0x3a3330 : metal, 0, 0.02, -L * 0.3);
-      Cy(0.016, L * 0.5, 0x1a1a1a, 0, 0.04, -L * 0.75);
-      B(0.06, 0.08, 0.22, id === 'falcon' || id === 'breacher' ? wood : 0x222222, 0, -0.005, 0.1);
-      if (id !== 'breacher') B(0.045, 0.14, 0.07, 0x202020, 0, -0.08, -L * 0.22, id === 'falcon' ? 0.35 : 0.1);
-      if (id === 'breacher') B(0.06, 0.06, 0.18, wood, 0, -0.02, -L * 0.55);
-      if (id === 'longbow') { Cy(0.03, 0.28, 0x111111, 0, 0.1, -0.2); }
-      else B(0.02, 0.03, 0.06, 0x111111, 0, 0.085, -L * 0.2);
-      B(0.065, 0.065, 0.09, glove, 0.0, -0.04, -L * 0.45); const fa = B(0.07, 0.07, 0.28, sleeve, -0.07, -0.11, -L * 0.45 + 0.13, 0.5); fa.rotation.y = 0.45;
-      muz = -L - 0.02;
-    }
-    this.flash.position.set(0, 0.04, muz); g.add(this.flash);
+    this.root.clear(); const g = new THREE.Group(); this.gun = g; this.root.add(g); this.id = id;
+    const sleeveM = new THREE.MeshStandardMaterial({ map: camoTex(team), roughness: 0.92, metalness: 0, normalMap: this.fabN, normalScale: new THREE.Vector2(0.8, 0.8) }); sleeveM.userData.pbr = 1;
+    const cyl = (r0, r1) => { const geo = new THREE.CylinderGeometry(r1, r0, 1, 16, 1); return new THREE.Mesh(geo, sleeveM); };
+    this.arms = { RU: cyl(0.058, 0.05), RF: cyl(0.05, 0.04), LU: cyl(0.058, 0.05), LF: cyl(0.05, 0.04), RE: new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), sleeveM), LE: new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), sleeveM) };
+    for (const m of Object.values(this.arms)) this.root.add(m);
+    const gk = id && id.startsWith('nade') ? 'nade' : id, c = GUN_FILES[gk] || { len: 0.2 }, glb = gk && cloneGun(gk);
+    const pistol = c.kind === 'pistol', knife = gk === 'knife', nade = gk === 'nade'; this.kind = pistol ? 'pistol' : knife ? 'knife' : nade ? 'nade' : 'long';
+    const S = nade ? 1.2 : 1; this.cfg = c;
+    if (glb) { glb.scale.setScalar(S); glb.rotation.set(0, Math.PI, 0); g.add(glb); glb.traverse((o) => { if (o.material) o.material.userData.pbr = 1; }); }
+    const top = glb?.userData.top != null ? glb.userData.top * S : 0.05; this.top = top;
+    // grip points in gun-local space (muzzle toward -Z)
+    const E = new THREE.Euler();
+    this.rh = this.hand(g, false, new THREE.Vector3(0.0, -0.035, 0.012), E.set(-0.2, 0, 0));
+    this.rWrist = new THREE.Vector3(0.012, -0.075, 0.05);
+    if (this.kind === 'long') { const fg = c.fg || 0.22; this.lh = this.hand(g, true, new THREE.Vector3(0, -0.03, -fg), new THREE.Euler(0, 0, 0)); this.lWrist = new THREE.Vector3(-0.01, -0.055, -fg + 0.06); }
+    else if (pistol) { this.lh = this.hand(g, true, new THREE.Vector3(-0.03, -0.05, 0.0), new THREE.Euler(0.9, 0.2, 0.3)); this.lWrist = new THREE.Vector3(-0.04, -0.085, 0.045); }
+    else this.lh = null;
+    this.muzzleZ = -(c.len || 0.3) * S - 0.02; this.flash.position.set(0, top * 0.55, this.muzzleZ); if (!knife && !nade) g.add(this.flash);
+    this.hipPos = this.kind === 'long' ? new THREE.Vector3(0.15, -0.165, -0.33) : pistol ? new THREE.Vector3(0.11, -0.13, -0.37) : new THREE.Vector3(0.16, -0.16, -0.3); this.hipYaw = this.kind === 'long' ? 0.07 : pistol ? 0.06 : 0.25;
+    this.adsPos = new THREE.Vector3(0, -top - 0.006, this.kind === 'long' ? -0.27 : -0.34);
+    this.L1 = 0.34; this.L2 = 0.33;
+    if (this.R.ql >= 1 && this.R.vmScene.environment) this.R.tuneVm();
   }
   fire(kind) { this.kick = kind === 'sniper' || kind === 'shotgun' ? 1.6 : kind === 'pistol' ? 0.9 : 0.6; this.flT = 0.045; this.flash.visible = true; this.flash.material.rotation = Math.random() * 6; }
   knife() { this.slash = 1; }
-  update(dt, speed, reload, scoped, aimPunch) {
+  update(dt, speed, reload, scoped, ads) {
     this.t += dt; this.kick = Math.max(0, this.kick - dt * 9); this.sw = Math.max(0, this.sw - dt * 3.5); this.slash = Math.max(0, this.slash - dt * 4);
-    this.bob += dt * Math.min(speed, 6) * 1.6;
-    const bx = Math.sin(this.bob) * 0.012 * Math.min(1, speed / 3), by = Math.abs(Math.cos(this.bob)) * 0.01 * Math.min(1, speed / 3);
     const g = this.gun; if (!g) return;
-    g.position.set(0.15 + bx, -0.15 + by - this.sw * 0.25 - (reload ? 0.12 : 0) + Math.sin(this.t * 1.5) * 0.003, -0.42 + this.kick * 0.05);
-    g.rotation.set(this.kick * 0.09 + (reload ? -0.7 : 0) + this.slash * -0.8, this.slash * 0.6, reload ? 0.4 : this.slash * 0.5);
+    const wantAds = ads && !reload && (this.kind === 'long' || this.kind === 'pistol') && this.id !== 'longbow'; this.ads += ((wantAds ? 1 : 0) - this.ads) * Math.min(1, dt * 12);
+    const A = this.ads, mv = Math.min(1, speed / 3) * (1 - A * 0.8);
+    this.bob += dt * Math.min(speed, 6) * 1.6;
+    const bx = Math.sin(this.bob) * 0.014 * mv, by = Math.abs(Math.cos(this.bob)) * 0.011 * mv;
+    // look sway: the gun lags behind camera rotation
+    const cam = this.R.cam, yaw = cam.rotation.y, pit = cam.rotation.x; if (this.ly == null) { this.ly = yaw; this.lp = pit; }
+    let dy = yaw - this.ly; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const dp = pit - this.lp; this.ly = yaw; this.lp = pit;
+    const sk = (1 - A * 0.7); this.swX += (THREE.MathUtils.clamp(-dy * 1.2, -0.05, 0.05) * sk - this.swX) * Math.min(1, dt * 8); this.swY += (THREE.MathUtils.clamp(-dp * 1.2, -0.04, 0.04) * sk - this.swY) * Math.min(1, dt * 8);
+    const br = Math.sin(this.t * 1.6) * 0.0035 * (1 - A * 0.85), brx = Math.cos(this.t * 0.8) * 0.002 * (1 - A * 0.85);
+    // reload: gun rolls, dips and the support hand drops to the magazine and back
+    this.rlT = reload ? this.rlT + dt : 0; const rl = reload ? Math.min(1, this.rlT * 5) : 0; const cyc = reload ? Math.sin(Math.min(1, this.rlT / 1.1) * Math.PI) : 0;
+    const P = this.hipPos.clone().lerp(this.adsPos, A);
+    g.position.set(P.x + bx + brx + this.swX, P.y + by + br + this.swY - this.sw * 0.25 - rl * 0.06, P.z + this.kick * (0.045 - A * 0.02));
+    g.rotation.set(this.kick * (0.09 - A * 0.05) + rl * 0.35 + this.slash * -0.8 + this.swY * 0.8 + (this.kind === 'knife' ? 0.35 : 0), this.swX * 1.5 + this.slash * 0.6 + this.hipYaw * (1 - A), rl * 0.55 + this.slash * 0.5 + this.swX * 0.6 + (this.kind === 'long' ? -0.02 : 0) * (1 - A));
+    if (this.lh && this.kind === 'long') { const fg = this.cfg.fg || 0.22; this.lh.position.set(0, -0.035 - cyc * 0.11, -fg + cyc * (fg - 0.06)); this.lWrist.set(-0.03, -0.08 - cyc * 0.12, -fg + 0.07 + cyc * (fg - 0.04)); }
+    g.updateMatrixWorld(true); this.root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert(), toRoot = (v) => v.clone().applyMatrix4(g.matrixWorld).applyMatrix4(inv);
+    const ar = this.arms, sR = new THREE.Vector3(0.24, -0.36, 0.24), sL = new THREE.Vector3(-0.24, -0.38, 0.16), ln = (a, b) => Math.max(0.16, a.distanceTo(b) * 0.54);
+    const wR = toRoot(this.rWrist), lr = ln(sR, wR), eR = solveElbow(sR, wR, lr, lr, new THREE.Vector3(0.8, -0.6, 0));
+    limb(ar.RU, sR, eR); limb(ar.RF, eR, wR); ar.RE.position.copy(eR);
+    const showL = !!this.lh; ar.LU.visible = ar.LF.visible = ar.LE.visible = showL;
+    if (showL) { const wL = toRoot(this.lWrist), ll = ln(sL, wL), eL = solveElbow(sL, wL, ll, ll, new THREE.Vector3(-0.7, -0.7, 0)); limb(ar.LU, sL, eL); limb(ar.LF, eL, wL); ar.LE.position.copy(eL); }
     if (this.flT > 0) { this.flT -= dt; if (this.flT <= 0) this.flash.visible = false; }
     this.root.visible = !scoped;
   }

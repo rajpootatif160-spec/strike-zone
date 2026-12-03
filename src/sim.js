@@ -201,6 +201,7 @@ export class Sim {
     const wid = p.inv[p.slot] || 'knife', W = WEAPONS[wid];
     if ((inp.k & K.RELOAD) && W.mag && p.reloadT <= 0) { const a = p.ammo[wid]; if (a && a[0] < W.mag && a[1] > 0) { p.reloadT = W.reload; p.scoped = false; this.ev({ k: 'reload', id: p.id, w: wid }); } }
     if (W.kind === 'sniper' && altEdge && p.reloadT <= 0) p.scoped = !p.scoped;
+    p.ads = alt && W.kind !== 'sniper' && W.kind !== 'knife' && p.reloadT <= 0; // aim down sights: tighter spread
     if (W.kind === 'knife') { if ((fire || alt) && p.fireCd <= 0) this.knife(p, alt && !fire); return; }
     if (p.reloadT > 0) return;
     const a = p.ammo[wid];
@@ -213,7 +214,7 @@ export class Sim {
   spreadOf(p, W) {
     const sp = Math.hypot(p.vx, p.vz);
     let s = (W.kind === 'sniper' && p.scoped) ? W.scopedSpread : W.spread;
-    s += Math.min(1, sp / 5) * W.moveSpread; if (!p.og) s += 0.12; if (p.cr > 0.5) s *= 0.75;
+    s += Math.min(1, sp / 5) * W.moveSpread; if (!p.og) s += 0.12; if (p.cr > 0.5) s *= 0.75; if (p.ads) s *= 0.7;
     if (W.auto) s += Math.min(p.shots, 12) * 0.0018;
     return s;
   }
