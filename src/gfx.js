@@ -12,16 +12,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const BASE = import.meta.env.BASE_URL || './';
 // texture kind -> PBR set. `alb` = also use the real (desaturated, theme-tinted) albedo because the procedural pattern would not line up with it.
 const S = {
-  concrete: { set: 'concrete', rep: 2 }, brick: { set: 'brick', rep: 2, alb: true }, tiles: { set: 'tiles', rep: 2, alb: true }, metal: { set: 'metal', rep: 2, metal: 0.4 },
-  wood: { set: 'wood', rep: 1.5 }, planks: { set: 'wood', rep: 1.5, alb: true }, ground: { set: 'ground', rep: 3 }, gravel: { set: 'gravel', rep: 3 }, asphalt: { set: 'asphalt', rep: 3 }, rock: { set: 'rock', rep: 2 },
+  concrete: { set: 'concrete', rep: 2, alb: true }, plaster: { set: 'plaster', rep: 2, alb: true }, brick: { set: 'brick', rep: 2, alb: true }, tiles: { set: 'tiles', rep: 2, alb: true },
+  metal: { set: 'metal', rep: 2, metal: 0.4, alb: true }, metalN: { set: 'metal', rep: 2, metal: 0.35 }, wood: { set: 'wood', rep: 1.5 }, planks: { set: 'wood', rep: 1.5, alb: true },
+  ground: { set: 'ground', rep: 3, alb: true }, snow: { set: 'snow', rep: 3, alb: true }, grass: { set: 'grass', rep: 3, alb: true }, gravel: { set: 'gravel', rep: 3, alb: true },
+  asphalt: { set: 'asphalt', rep: 3, alb: true }, rock: { set: 'rock', rep: 2, alb: true }, paving: { set: 'paving', rep: 2, alb: true }, concreteN: { set: 'concrete', rep: 2 },
 };
+// every surface gets a real photo-scanned material; only kinds with drawn signage/details (windows, neon, vending, crates...) keep their painted albedo and get normal/roughness only
 export const PBR = {
-  concrete: S.concrete, drywall: S.concrete, plaster: S.concrete, windows: S.concrete, snowwall: S.concrete, roof: S.concrete, cubicle: S.concrete, vending: S.metal, neonwall: S.metal,
-  brick: S.brick, blocks: S.brick, cobble: S.brick, temple: S.brick, stone: S.rock, rock: S.rock, tiles: S.tiles, walltiles: S.tiles,
-  metal: S.metal, container: S.metal, vent: S.metal, planks: S.planks, fence: S.wood, crate: S.wood, timber: S.wood, desk: S.wood, hay: S.wood,
-  sand: S.ground, grass: S.ground, snow: S.ground, carpet: S.ground, gravel: S.gravel, asphalt: S.asphalt,
+  concrete: S.concrete, drywall: S.plaster, plaster: S.plaster, windows: S.concreteN, snowwall: S.snow, roof: S.paving, cubicle: S.concreteN, vending: S.metalN, neonwall: S.metalN,
+  brick: S.brick, blocks: S.brick, cobble: S.paving, temple: S.rock, stone: S.rock, rock: S.rock, tiles: S.tiles, walltiles: S.tiles,
+  metal: S.metalN, container: S.metalN, vent: S.metalN, planks: S.planks, fence: S.wood, crate: S.wood, timber: S.planks, desk: S.wood, hay: S.wood,
+  sand: S.ground, grass: S.grass, snow: S.snow, carpet: S.concrete, gravel: S.gravel, asphalt: S.asphalt,
 };
-const ALB = new Set(['brick', 'tiles', 'wood']);
+const ALB = new Set(['brick', 'tiles', 'wood', 'concrete', 'plaster', 'metal', 'ground', 'snow', 'grass', 'gravel', 'asphalt', 'rock', 'paving']);
 const loader = new THREE.TextureLoader(), sets = new Map();
 function setTex(set) {
   let p = sets.get(set); if (p) return p;
@@ -37,7 +40,7 @@ export function applyPBR(m, tex) {
     if (P.n) m.normalMap = rep(P.n, d.rep, base), m.normalScale = new THREE.Vector2(0.8, 0.8);
     if (P.r) m.roughnessMap = rep(P.r, d.rep, base);
     m.roughness = P.r ? 1 : 0.85; if (d.metal) m.metalness = d.metal;
-    if (d.alb && P.c) { m.map = rep(P.c, d.rep, base); const c = new THREE.Color(tex.userData.c1 || '#888888'); c.lerp(new THREE.Color(1, 1, 1), 0.3); m.color.copy(c); }
+    if (d.alb && P.c) { m.map = rep(P.c, d.rep, base); const c = new THREE.Color(tex.userData.c1 || '#888888'); c.lerp(new THREE.Color(1, 1, 1), 0.25).multiplyScalar(1.25); m.color.copy(c); }
     m.needsUpdate = true;
   });
 }
@@ -45,7 +48,7 @@ export function loadEnv(r) {
   return new HDRLoader().loadAsync(BASE + 'env/sky.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(r); const rt = pm.fromEquirectangular(t); t.dispose(); pm.dispose(); return rt.texture; });
 }
 
-const GRADE = { uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 }, con: { value: 1.08 }, vig: { value: 0.55 }, warm: { value: 0.03 } },
+const GRADE = { uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, con: { value: 1.16 }, vig: { value: 0.75 }, warm: { value: 0.035 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: 'uniform sampler2D tDiffuse; uniform float sat; uniform float con; uniform float vig; uniform float warm; varying vec2 vUv; void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float l = dot(c, vec3(0.2126,0.7152,0.0722)); c = mix(vec3(l), c, sat); c = (c-0.18)*con+0.18; c *= vec3(1.0+warm, 1.0, 1.0-warm); vec2 d = vUv-0.5; c *= 1.0 - vig*dot(d,d); gl_FragColor = vec4(max(c,vec3(0.0)), t.a); }' };
 const GRAIN = { uniforms: { tDiffuse: { value: null }, t: { value: 0 }, amt: { value: 0.028 } },
@@ -62,7 +65,7 @@ export class Post {
     const c = this.c = new EffectComposer(r, rt); c.setPixelRatio(1); c.setSize(size.x, size.y);
     c.addPass(new RenderPass(this.scene, this.cam));
     if (level > 1) { const ao = this.ao = new GTAOPass(this.scene, this.cam, size.x, size.y); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.9; ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.6, thickness: 1.2, scale: 1.3, samples: 10, distanceFallOff: 1, screenSpaceRadius: false }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 8 }); c.addPass(ao); }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 0.9); c.addPass(this.bloom);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.38, 0.6, 0.85); c.addPass(this.bloom);
     c.addPass(new ShaderPass(GRADE)); c.addPass(new OutputPass());
     this.grain = new ShaderPass(GRAIN); c.addPass(this.grain);
   }
@@ -85,3 +88,7 @@ export function loadProp(key) {
   }).catch(() => null);
   propP.set(key, p); return p;
 }
+
+let skyP = null;
+/** photographic sky panorama (tonemapped from the same CC0 Poly Haven HDRI) for daytime maps */
+export function loadSky() { return (skyP ||= loader.loadAsync(BASE + 'env/sky.jpg').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return t; }).catch(() => null)); }
