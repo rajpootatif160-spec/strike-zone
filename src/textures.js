@@ -75,6 +75,7 @@ export function makeTex(kind, c1, c2, seed = 1, aniso = 4) {
     default: noise(x, S, r, a, 30, 5000);
   }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
+  t.userData.kind = kind; t.userData.c1 = typeof c1 === 'string' ? c1 : '#' + (+c1).toString(16).padStart(6, '0');
   cache.set(key, t); return t;
 }
 export function siteTex(letter, color) {
@@ -94,4 +95,18 @@ export function holeTex() {
   const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d');
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 30); g.addColorStop(0, 'rgba(10,10,10,1)'); g.addColorStop(0.35, 'rgba(25,22,20,0.95)'); g.addColorStop(0.6, 'rgba(60,55,50,0.4)'); g.addColorStop(1, 'rgba(60,55,50,0)');
   x.fillStyle = g; x.fillRect(0, 0, S, S); const t = new THREE.CanvasTexture(cv); cache.set('hole', t); return t;
+}
+
+// built-in spray designs (drawn on canvas, 6 variants)
+export function sprayTex(i) {
+  const key = 'spray' + i; if (cache.has(key)) return cache.get(key);
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'); x.lineCap = 'round'; x.lineJoin = 'round';
+  const col = ['#ff3b3b', '#ffd23a', '#3dd6ff', '#7dff6a', '#ff7be0', '#ffffff'][i % 6]; x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 9; x.shadowColor = col; x.shadowBlur = 6;
+  if (i % 6 === 0) { x.beginPath(); x.arc(64, 56, 34, 0, 7); x.stroke(); x.fillRect(46, 52, 12, 14); x.fillRect(70, 52, 12, 14); x.beginPath(); x.moveTo(50, 98); x.lineTo(78, 98); x.moveTo(56, 90); x.lineTo(56, 104); x.moveTo(72, 90); x.lineTo(72, 104); x.stroke(); } // skull
+  else if (i % 6 === 1) { x.beginPath(); x.arc(64, 64, 48, 0, 7); x.stroke(); x.beginPath(); x.arc(64, 70, 28, 0.15 * Math.PI, 0.85 * Math.PI); x.stroke(); x.beginPath(); x.arc(46, 50, 5, 0, 7); x.arc(82, 50, 5, 0, 7); x.fill(); } // smiley
+  else if (i % 6 === 2) { x.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 24 : 54; x.lineTo(64 + Math.cos(a) * r, 66 + Math.sin(a) * r); } x.closePath(); x.stroke(); } // star
+  else if (i % 6 === 3) { x.beginPath(); x.moveTo(64, 104); x.bezierCurveTo(8, 64, 24, 14, 64, 44); x.bezierCurveTo(104, 14, 120, 64, 64, 104); x.stroke(); } // heart
+  else if (i % 6 === 4) { x.font = 'bold 76px system-ui'; x.textAlign = 'center'; x.fillText('GG', 64, 88); } // GG
+  else { x.beginPath(); x.arc(64, 64, 40, 0, 7); x.moveTo(64, 8); x.lineTo(64, 40); x.moveTo(64, 88); x.lineTo(64, 120); x.moveTo(8, 64); x.lineTo(40, 64); x.moveTo(88, 64); x.lineTo(120, 64); x.stroke(); } // crosshair
+  const tex = new THREE.CanvasTexture(cv); cache.set(key, tex); return tex;
 }

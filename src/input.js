@@ -12,7 +12,10 @@ export class Input {
       if (down && !e.repeat) {
         if (c === 'Tab') this.cb.scoreboard?.(true);
         if (c === 'KeyB') return this.cb.buy?.();
-        if (c === 'Enter' || c === 'KeyT') return this.cb.chat?.();
+        if (c === 'Enter') return this.cb.chat?.();
+        if (c === 'KeyT' && !this.blocked) return this.cb.spray?.();
+        if (c === 'KeyZ' && !this.blocked) { this.qc = { x: 0, y: 0 }; this.cb.qc?.('open'); return; }
+        if (this.qc && c >= 'Digit1' && c <= 'Digit4') { this.cb.qc?.('pick', +c.slice(5) - 1); this.qc = null; return; }
         if (c === 'Escape') return this.cb.esc?.();
         if (c === 'F2' || c === 'Backquote') this.cb.fps?.();
         if (this.blocked) return;
@@ -21,6 +24,7 @@ export class Input {
         if (c === 'KeyG') this.cb.nade?.();
       }
       if (!down && c === 'Tab') this.cb.scoreboard?.(false);
+      if (!down && c === 'KeyZ' && this.qc) { this.cb.qc?.('release', this.qcSel()); this.qc = null; return; }
       if (down) this.keys.add(c); else this.keys.delete(c);
     };
     addEventListener('keydown', this.onKey); addEventListener('keyup', this.onKey);
@@ -34,6 +38,7 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (!this.locked || this.blocked) return;
+      if (this.qc) { this.qc.x += e.movementX; this.qc.y += e.movementY; this.cb.qc?.('move', this.qcSel()); return; }
       const k = 0.0011 * this.s.sens * (this.zoom || 1);
       this.yaw -= e.movementX * k; this.pitch -= e.movementY * k; this.clamp();
     });
@@ -42,6 +47,7 @@ export class Input {
   }
   lock() { try { const r = this.cv.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(() => { try { this.cv.requestPointerLock(); } catch { } }); } catch { } }
   unlockPointer() { if (document.pointerLockElement) document.exitPointerLock(); }
+  qcSel() { const q = this.qc; if (!q || Math.hypot(q.x, q.y) < 25) return -1; const a = Math.atan2(q.y, q.x); return a > -Math.PI * 3 / 4 && a <= -Math.PI / 4 ? 0 : a > -Math.PI / 4 && a <= Math.PI / 4 ? 1 : a > Math.PI / 4 && a <= Math.PI * 3 / 4 ? 2 : 3; } // 0 up, 1 right, 2 down, 3 left
   clamp() { this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch)); }
   bits() {
     if (this.blocked) return this.forceFire ? K.FIRE : 0;
@@ -50,7 +56,7 @@ export class Input {
     if (k.has('KeyA') || k.has('ArrowLeft')) b |= K.A; if (k.has('KeyD') || k.has('ArrowRight')) b |= K.D;
     if (k.has('Space')) b |= K.JUMP; if (k.has('KeyC') || k.has('ControlLeft')) b |= K.CROUCH;
     if (k.has('KeyX') || k.has('AltLeft')) b |= K.WALK; if (k.has('ShiftLeft') || k.has('ShiftRight')) b |= K.SPRINT;
-    if (k.has('KeyR')) b |= K.RELOAD;
+    if (k.has('KeyR')) b |= K.RELOAD; if (k.has('KeyE')) b |= K.USE;
     if (this.mouse & 1 || this.forceFire || this.touch.fire) b |= K.FIRE; if (this.mouse & 2 || this.forceAlt) b |= K.ALT;
     const t = this.touch; if (t.my < -0.35) b |= K.W; if (t.my > 0.35) b |= K.S; if (t.mx < -0.35) b |= K.A; if (t.mx > 0.35) b |= K.D; if (t.jump) b |= K.JUMP; if (t.crouch) b |= K.CROUCH;
     return b;

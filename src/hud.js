@@ -24,14 +24,14 @@ export class HUD {
     <div id="br"><div id="wn">P9 Sidearm</div><div><b id="mag">15</b><span id="res">/ 60</span></div><div id="slots"></div></div>
     <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="Say something… (Enter to send, Esc to cancel)"></div>
     <div id="spec"></div>
-    <div id="toast"></div>
+    <div id="toast"></div><div id="ann"></div><div id="qc"><div class="qs u"></div><div class="qs r"></div><div class="qs d"></div><div class="qs l"></div><div class="qh">hold Z · move mouse · release</div></div>
     <div id="fps"></div>
     <div id="scope"><div class="ring"></div></div>
     <div id="blind"></div><div id="hurt"></div>
     <div id="sb" class="ov"></div>
     <div id="buy" class="ov"></div>
     <div id="touch"><div id="tjoy"><div id="tknob"></div></div><button data-t="fire" class="tb fire">FIRE</button><button data-t="jump" class="tb jump">JUMP</button><button data-t="crouch" class="tb crouch">DUCK</button><button data-t="reload" class="tb rel">R</button><button data-t="swap" class="tb swap">⇄</button><button data-t="buy" class="tb buyb">$</button><button data-t="score" class="tb scb">☰</button></div>`;
-    this.el = {}; for (const id of ['scR', 'scG', 'pR', 'pG', 'tm', 'rd', 'feed', 'xh', 'hm', 'dmg', 'banner', 'bt', 'bs', 'hint', 'hp', 'ar', 'mn', 'wn', 'mag', 'res', 'slots', 'chatlog', 'chatin', 'spec', 'toast', 'fps', 'scope', 'blind', 'hurt', 'sb', 'buy', 'mmc', 'chat', 'money']) this.el[id] = $('#' + id, this.root);
+    this.el = {}; for (const id of ['scR', 'scG', 'pR', 'pG', 'tm', 'rd', 'feed', 'xh', 'hm', 'dmg', 'banner', 'bt', 'bs', 'hint', 'hp', 'ar', 'mn', 'wn', 'mag', 'res', 'slots', 'chatlog', 'chatin', 'spec', 'toast', 'fps', 'scope', 'blind', 'hurt', 'sb', 'buy', 'mmc', 'chat', 'money', 'ann', 'qc']) this.el[id] = $('#' + id, this.root);
     // minimap prerender
     const S = 4, cv = this.el.mmc; cv.width = world.w * S; cv.height = world.h * S; this.mmS = S;
     const bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; const x = bg.getContext('2d');
@@ -52,7 +52,7 @@ export class HUD {
     this.setText(e.scR, v.score[0]); this.setText(e.scG, v.score[1]);
     const t = Math.max(0, Math.ceil(v.timer)); this.setText(e.tm, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     e.tm.classList.toggle('low', v.phase === 'live' && t <= 10); e.tm.classList.toggle('freeze', v.phase === 'freeze');
-    this.setText(e.rd, v.mode === 'tdm' ? `Team Deathmatch · first to ${v.killLimit}` : v.phase === 'freeze' ? `Round ${v.round} · BUY PHASE` : `Round ${v.round} · first to ${v.toWin}`);
+    this.setText(e.rd, v.rdText ? v.rdText : v.mode === 'tdm' ? `Team Deathmatch · first to ${v.killLimit}` : v.phase === 'freeze' ? `Round ${v.round} · BUY PHASE` : `Round ${v.round} · first to ${v.toWin}`);
     const pips = (team) => v.players.filter((p) => p.team === team).map((p) => `<i class="${p.alive ? 'on' : ''}"></i>`).join('');
     const pr = pips('R'), pg = pips('G'); if (e.pR._v !== pr) { e.pR._v = pr; e.pR.innerHTML = pr; } if (e.pG._v !== pg) { e.pG._v = pg; e.pG.innerHTML = pg; }
     const m = v.me;
@@ -79,8 +79,11 @@ export class HUD {
     const now = performance.now();
     for (const d of this.dmgItems) { const age = (now - d.t) / 1000; d.el.style.opacity = Math.max(0, 1 - age); d.el.style.transform = `rotate(${(d.ang - v.yaw) * -180 / Math.PI}deg)`; if (age > 1) d.el.remove(); }
     this.dmgItems = this.dmgItems.filter((d) => now - d.t < 1000);
+    if (v.mode === 'ffa') { const a = this.root.querySelector('.tsc.R span'), b2 = this.root.querySelector('.tsc.G span'); if (a && a.textContent !== 'Bots · best') { a.textContent = 'Bots · best'; b2.textContent = 'Players · best'; } }
     this.minimap(v);
   }
+  announce(text, cls = '') { const d = document.createElement('div'); d.className = 'an ' + cls; d.textContent = text; this.el.ann.appendChild(d); setTimeout(() => d.remove(), 1900); while (this.el.ann.children.length > 3) this.el.ann.firstChild.remove(); }
+  quick(on, labels, sel) { const q = this.el.qc; q.classList.toggle('open', !!on); if (!on) return; const s = q.querySelectorAll('.qs'); s.forEach((el, i) => { el.textContent = labels[i]; el.classList.toggle('sel', i === sel); }); }
   minimap(v) {
     const x = this.mmX, S = this.mmS, w = this.world; x.clearRect(0, 0, x.canvas.width, x.canvas.height); x.drawImage(this.mmBg, 0, 0);
     const P = (px) => px / CELL * S;
@@ -89,6 +92,12 @@ export class HUD {
       const mate = p.team === v.myTeam; if (!mate && !p.spotted) continue;
       x.fillStyle = mate ? (p.team === 'R' ? '#ffb070' : '#7ec8ff') : '#ff3b3b'; x.beginPath(); x.arc(P(p.x), P(p.z), mate ? 3 : 3.5, 0, 7); x.fill();
     }
+    if (v.obj) {
+      const C = { R: '#ff8a3d', G: '#3d8bff', '': '#ffffff' };
+      (v.obj.O || []).forEach((z, i) => { if (v.mode === 'hp' && i !== v.obj.hi) return; x.strokeStyle = C[z[4] || '']; x.lineWidth = 2; x.beginPath(); x.arc(P(z[0]), P(z[1]), Math.max(4, P(z[3])), 0, 7); x.stroke(); x.fillStyle = C[z[4] || ''] + '55'; x.fill(); x.fillStyle = '#fff'; x.font = 'bold 10px system-ui'; x.textAlign = 'center'; x.fillText(z[8], P(z[0]), P(z[1]) + 3); });
+      (v.obj.T || []).forEach((t) => { x.fillStyle = t[4] === v.myTeam ? '#35e0ff' : '#ff3030'; x.fillRect(P(t[1]) - 2, P(t[3]) - 2, 4, 4); });
+    }
+    if (v.obj && v.obj.B) { const B = v.obj.B; if (B[0] === 'planted' || B[0] === 'dropped' || (B[0] === 'carried' && v.myTeam === 'R')) { x.fillStyle = B[0] === 'planted' ? (Math.sin(performance.now() / 120) > 0 ? '#ff2020' : '#ffd23a') : '#ffd23a'; x.beginPath(); x.arc(P(B[1]), P(B[3]), 5, 0, 7); x.fill(); x.fillStyle = '#000'; x.font = 'bold 8px system-ui'; x.textAlign = 'center'; x.fillText('B', P(B[1]), P(B[3]) + 3); } }
     if (v.cam) { x.save(); x.translate(P(v.cam[0]), P(v.cam[2])); x.rotate(-v.yaw); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(0, -6); x.lineTo(4, 4); x.lineTo(-4, 4); x.closePath(); x.fill(); x.restore(); }
   }
   feed(by, to, w, hs, myId) {
@@ -98,7 +107,7 @@ export class HUD {
     while (this.el.feed.children.length > 6) this.el.feed.lastChild.remove();
   }
   feedText(t) { const d = document.createElement('div'); d.className = 'kf'; d.innerHTML = `<em>${esc(t)}</em>`; this.el.feed.prepend(d); setTimeout(() => d.remove(), 6000); }
-  hit(hs, kill) { const h = this.el.hm; h.className = 'show' + (hs ? ' hs' : '') + (kill ? ' kill' : ''); clearTimeout(this._hm); this._hm = setTimeout(() => (h.className = ''), kill ? 380 : 180); }
+  hit(hs, kill) { const h = this.el.hm; h.className = 'show' + (hs ? ' hs' : '') + (kill ? ' kill' : ''); clearTimeout(this._hm); this._hm = setTimeout(() => (h.className = ''), kill ? 420 : 200); h.style.animation = 'none'; void h.offsetWidth; h.style.animation = ''; }
   damage(ang) { const d = document.createElement('div'); d.className = 'di'; d.innerHTML = '<i></i>'; this.el.dmg.appendChild(d); this.dmgItems.push({ el: d, ang, t: performance.now() }); this.el.hurt.classList.remove('on'); void this.el.hurt.offsetWidth; this.el.hurt.classList.add('on'); }
   banner(t, s = '', ms = 2200) { this.el.bt.textContent = t; this.el.bs.textContent = s; this.el.banner.classList.add('show'); clearTimeout(this._bn); this._bn = setTimeout(() => this.el.banner.classList.remove('show'), ms); }
   toast(t) { const e = this.el.toast; e.textContent = t; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
@@ -123,7 +132,7 @@ export class HUD {
     const desc = (id) => { const w = WEAPONS[id]; if (w) return `${w.dmg}${w.pellets ? '×' + w.pellets : ''} dmg · ${w.mag} rds · ${Math.round(60 / w.rate)} rpm`; if (id === 'he') return 'Explodes after 1.6s, big damage'; if (id === 'flash') return 'Blinds anyone looking at it'; if (id === 'smoke') return 'Blocks vision for 16s'; if (id === 'kevlar') return 'Body armor, absorbs damage'; return 'Armor + helmet protects your head'; };
     e.innerHTML = `<div class="buyw"><div class="buyh"><h2>Shop</h2><div class="cash">$${m.$}</div><div class="bt">${m.buy ? 'Buy time open' : 'Buy time is over'}</div><button class="x">✕</button></div>
       <div class="buyc">${SHOP.map((c) => `<div class="cat"><h4>${c.cat}</h4>${c.items.map((id) => { const own = owned(id), p = price(id), cant = !m.buy || own || m.$ < p; return `<button class="item ${own ? 'own' : ''}" data-id="${id}" ${cant ? 'disabled' : ''}><b>${itemInfo(id).name}</b><span class="p">$${p}</span><small>${own ? 'Owned' : desc(id)}</small></button>`; }).join('')}</div>`).join('')}</div>
-      <div class="buyf">Knife is always free. Kill rewards: $300 (rifles/pistols), $600 SMG, $900 shotgun, $1500 knife. ${mode === 'tdm' ? 'You can buy for 12s after each respawn.' : 'Round win $3250, loss $1400+.'} Press B to close.</div></div>`;
+      <div class="buyf">Knife is always free. Kill rewards: $300 (rifles/pistols), $600 SMG, $900 shotgun, $1500 knife. ${mode !== 'elim' ? 'You can buy for 12s after each respawn.' : 'Round win $3250, loss $1400+.'} Press B to close.</div></div>`;
     e.querySelectorAll('.item').forEach((b) => (b.onclick = () => onBuy(b.dataset.id)));
     e.querySelector('.x').onclick = onClose; e.classList.add('show');
   }

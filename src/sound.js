@@ -28,14 +28,20 @@ const GUNS = {
   sniper: (v) => { noise(0.06, 1 * v, 0, 'highpass', 2500); noise(0.5, 1 * v, 0, 'lowpass', 1800, 0.6, 150); tone(48, 0.5, 'sine', 1 * v, 0, 25); noise(1.2, 0.18 * v, 0.1, 'bandpass', 500); },
 };
 export function play(kind, v = 1) {
-  if (v < 0.02 || !C()) return;
+  if (!Number.isFinite(v) || v < 0.02 || !C()) return;
   if (GUNS[kind]) return GUNS[kind](v);
   switch (kind) {
     case 'knife': noise(0.18, 0.4 * v, 0, 'bandpass', 600, 2, 3500); break;
     case 'knifehit': tone(180, 0.1, 'sine', 0.5 * v, 0, 80); noise(0.08, 0.4 * v, 0, 'lowpass', 900); break;
-    case 'hit': tone(1700, 0.05, 'square', 0.1 * v); break;
-    case 'head': tone(2600, 0.12, 'sine', 0.22 * v); tone(1300, 0.15, 'sine', 0.12 * v, 0.02); break;
-    case 'kill': tone(880, 0.09, 'sine', 0.2 * v); tone(1320, 0.14, 'sine', 0.2 * v, 0.08); break;
+    case 'hit': tone(1500, 0.05, 'square', 0.12 * v); noise(0.05, 0.3 * v, 0, 'bandpass', 2200, 3); tone(300, 0.06, 'triangle', 0.3 * v, 0, 120); break;
+    case 'head': tone(2900, 0.2, 'sine', 0.3 * v); tone(1450, 0.25, 'sine', 0.15 * v, 0.02); tone(4300, 0.12, 'sine', 0.08 * v, 0.01); noise(0.05, 0.3 * v, 0, 'bandpass', 3000, 3); break;
+    case 'kill': tone(660, 0.08, 'triangle', 0.25 * v); tone(990, 0.1, 'triangle', 0.25 * v, 0.07); tone(1480, 0.28, 'sine', 0.28 * v, 0.14); tone(120, 0.15, 'sine', 0.4 * v, 0, 60); break;
+    case 'beep': tone(1500, 0.08, 'square', 0.2 * v); break;
+    case 'streak': [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'sawtooth', 0.09 * v, i * 0.07)); tone(80, 0.5, 'sine', 0.5 * v, 0, 40); break;
+    case 'tag': tone(1800, 0.06, 'square', 0.1 * v); tone(2400, 0.1, 'square', 0.1 * v, 0.05); break;
+    case 'spray': noise(0.5, 0.25 * v, 0, 'highpass', 3500, 0.5, 6000); break;
+    case 'slide': noise(0.6, 0.3 * v, 0, 'bandpass', 700, 1, 200); break;
+    case 'point': tone(740, 0.12, 'sine', 0.15 * v); tone(1100, 0.2, 'sine', 0.12 * v, 0.08); break;
     case 'hurt': tone(90, 0.2, 'sine', 0.6 * v, 0, 50); noise(0.12, 0.25 * v, 0, 'lowpass', 600); break;
     case 'reload': noise(0.04, 0.3 * v, 0.05, 'bandpass', 2500, 3); noise(0.05, 0.35 * v, 0.6, 'bandpass', 1800, 3); noise(0.05, 0.4 * v, 1.2, 'bandpass', 3000, 3); break;
     case 'dry': noise(0.03, 0.3 * v, 0, 'bandpass', 3500, 4); break;

@@ -1,0 +1,13 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs=[]; p.on('pageerror', e=>errs.push(String(e)));
+await p.goto('http://localhost:4319/'); await p.click('#solo'); await p.click('.mapc[data-map="dune"]'); await p.click('#go'); await p.waitForFunction(() => __sz.state().phase === 'freeze');
+await p.evaluate(() => { __sz.freezeBots(true); __sz.skipFreeze(); }); await p.waitForTimeout(1500);
+await p.evaluate(() => { const s = __sz.sim(), sp = s.world.spawns.G[0]; __sz.teleport(46, 2.5, Math.PI / 2); });
+await p.keyboard.down('KeyW'); await p.keyboard.down('ShiftLeft'); await p.waitForTimeout(900);
+const q = () => p.evaluate(() => { const m = __sz.sim().players.get('me'); return { sp: +Math.hypot(m.vx, m.vz).toFixed(2), sl: +m.sl.toFixed(2), cr: +m.cr.toFixed(2), og: m.og, y: +m.y.toFixed(2), x: +m.x.toFixed(1), z: +m.z.toFixed(1) }; });
+console.log('run', await q());
+await p.keyboard.down('ControlLeft'); await p.waitForTimeout(120); console.log('slide', await q());
+await p.screenshot({ path: '/workspace/fps-shots/v2-slide.png' });
+await p.keyboard.down('Space'); await p.waitForTimeout(150); console.log('slidejump', await q()); await p.keyboard.up('Space'); await p.keyboard.up('ControlLeft');
+await p.waitForTimeout(800); console.log('after', await q(), errs); await b.close();

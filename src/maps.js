@@ -172,6 +172,9 @@ const DEFS = [
   { id: 'millbrook', name: 'Millbrook', theme: 'village', blurb: 'Farm village lanes, haystacks and fences.', gen: { type: 'blocks', seed: 1010, w: 42, h: 46, block: 9, street: 3, plazas: 3, props: { c: 5, '-': 4, t: 3 } } },
   { id: 'mesa', name: 'Red Mesa', theme: 'canyon', blurb: 'Winding canyon trails and a mining camp.', gen: { seed: 1111, w: 42, h: 48, lanes: [0.14, 0.5, 0.86], laneW: 4, jogs: 4, connectors: [[0, 0.5], [1, 0.42]], props: { c: 3, k: 2, b: 2, t: 2 } } },
   { id: 'neon', name: 'Neon Alley', theme: 'neon', blurb: 'Rain-slick night streets under neon.', gen: { type: 'blocks', seed: 1212, w: 40, h: 44, block: 7, street: 3, plazas: 2, props: { c: 4, k: 2, b: 2, t: 2 } } },
+  { id: 'quarry', name: 'Sunken Quarry', theme: 'canyon', blurb: 'Terraced pit mine with long sightlines.', gen: { seed: 1313, w: 44, h: 50, lanes: [0.13, 0.4, 0.6, 0.87], laneW: 4, jogs: 3, plaza: [0.4, 0.2], connectors: [[0, 0.45], [1, 0.55], [2, 0.45]], props: { c: 4, k: 3, b: 3, t: 1 } } },
+  { id: 'pinehollow', name: 'Pine Hollow', theme: 'snow', blurb: 'Lodge grounds between frozen pine blocks.', gen: { type: 'blocks', seed: 1414, w: 44, h: 46, block: 8, street: 3, plazas: 3, cover: 0.1, props: { c: 4, '-': 3, t: 5, k: 1 } } },
+  { id: 'foundry', name: 'Foundry', theme: 'warehouse', blurb: 'Steel works with crane halls and catwalks.', gen: { type: 'blocks', seed: 1515, w: 42, h: 48, block: 7, street: 4, plazas: 3, cover: 0.14, props: { c: 5, k: 5, b: 3, t: 1 } } },
 ];
 
 const cache = {};

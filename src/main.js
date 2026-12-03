@@ -10,8 +10,9 @@ import { unlock, setVolume, play } from './sound.js';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ui = $('#ui');
-const DEF = { sens: 1.6, fov: 85, vol: 0.7, shadows: true, scale: 1, fps: false };
+const DEF = { sens: 1.6, fov: 85, vol: 0.7, shadows: true, scale: 1, fps: false, quality: 'auto' };
 const settings = Object.assign({}, DEF, JSON.parse(localStorage.getItem('sz.settings') || '{}'));
+const qOverride = new URLSearchParams(location.search).get('q'); if (qOverride && ['low', 'med', 'high', 'auto'].includes(qOverride)) settings.quality = qOverride;
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 if (isMobile && !localStorage.getItem('sz.settings')) { settings.shadows = false; settings.scale = 0.7; }
 const app = {
@@ -46,10 +47,10 @@ function mapPicker(sel, editable, onPick) {
 const chips = (key, opts, cur, editable = true) => `<div class="chips" data-key="${key}">${opts.map(([v, l]) => `<button class="chip ${String(v) === String(cur) ? 'on' : ''}" data-v="${v}" ${editable ? '' : 'disabled'}>${l}</button>`).join('')}</div>`;
 function optionsHTML(c, editable) {
   return `<div class="opts">
-    <label>Mode</label>${chips('mode', [['elim', 'Elimination rounds'], ['tdm', 'Team Deathmatch']], c.mode, editable)}
-    ${c.mode === 'tdm' ? `<label>Kill limit</label>${chips('killLimit', [[25, '25'], [40, '40'], [60, '60']], c.killLimit, editable)}` : `<label>Rounds to win</label>${chips('toWin', [[3, '3'], [5, '5'], [8, '8'], [13, '13']], c.toWin, editable)}`}
+    <label>Mode</label>${chips('mode', [['ffa', 'Free For All'], ['tdm', 'Team Deathmatch'], ['kc', 'Kill Confirmed'], ['hp', 'Hardpoint'], ['dom', 'Domination'], ['duel', '2v2 Duel'], ['elim', 'Elimination + shop']], c.mode, editable)}
+    ${['tdm', 'ffa'].includes(c.mode) ? `<label>Kill limit</label>${chips('killLimit', [[25, '25'], [40, '40'], [60, '60']], c.killLimit, editable)}` : c.mode === 'elim' ? `<label>Rounds to win</label>${chips('toWin', [[3, '3'], [5, '5'], [8, '8'], [13, '13']], c.toWin, editable)}` : `<label>Objective</label><div class="muted">${({ kc: 'Collect dog tags: enemy tags confirm, ally tags deny. First to 30.', hp: 'Hold the rotating hill. First to 200 points.', dom: 'Capture and hold 3 flags. First to 150 points.', duel: '2v2 team deathmatch, first to 15 kills.' })[c.mode]}</div>`}
     <label>Bots</label>${chips('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], c.difficulty, editable)}
-    <label>Team size</label>${chips('teamSize', [[2, '2v2'], [3, '3v3'], [4, '4v4'], [5, '5v5']], c.teamSize, editable)}
+    ${c.mode === 'ffa' ? `<label>Players in match</label>${chips('ffaSize', [[6, '6'], [8, '8'], [10, '10']], c.ffaSize || 8, editable)}` : c.mode === 'duel' ? '' : `<label>Team size</label>${chips('teamSize', [[2, '2v2'], [3, '3v3'], [4, '4v4'], [5, '5v5']], c.teamSize, editable)}`}
   </div>`;
 }
 function wireOpts(root, obj, after) {
@@ -68,14 +69,20 @@ function home() {
     <div class="logo"><span>STRIKE</span><b>ZONE</b></div>
     <div class="tag">Tactical 5v5 browser shooter · ${MAPS.length} maps · bots & online play</div>${notice}
     <div class="namebox"><label>Your name</label><input id="nm" maxlength="16" value="${esc(name)}"><div class="elo">Rating <b>${e.r}</b> · ${e.w}W ${e.l}L</div></div>
-    <div class="big"><button id="solo" class="primary">▶ Play vs Bots</button><button id="host">🔗 Create online room</button></div>
+    <div class="big"><button id="play" class="primary playnow">⚡ PLAY NOW<small>instant Free-For-All vs bots · random map</small></button></div>
+    <div class="big"><button id="solo">🎯 Custom match (modes, maps, shop)</button><button id="host">🔗 Create online room</button></div>
     <div class="small"><button id="set">⚙ Settings</button><button id="how">❓ How to play</button></div>
     <div class="foot">Original game · procedural art and synthesized sounds · Three.js + PeerJS</div></div>`, 'menu');
   $('#nm').oninput = (ev) => { name = ev.target.value.trim().slice(0, 16) || 'Player'; localStorage.setItem('sz.name', name); };
+  $('#play').onclick = quickPlay;
   $('#solo').onclick = () => { unlock(); soloSetup(); };
   $('#host').onclick = () => { unlock(); hostRoom(); };
   $('#set').onclick = () => settingsModal(home);
   $('#how').onclick = () => howTo(home);
+}
+function quickPlay() {
+  unlock(); app.playT0 = performance.now(); const map = MAPS[(Math.random() * MAPS.length) | 0].id;
+  startGame({ role: 'solo', cfg: { map, mode: 'ffa', difficulty: 'normal', toWin: 8, killLimit: 25, teamSize: 5, ffaSize: 8 }, myId: 'me', myTeam: 'G', players: [{ id: 'me', name, team: 'G' }], quick: true });
 }
 function soloSetup() {
   const draw = () => {
@@ -89,12 +96,13 @@ function soloSetup() {
   };
   draw();
 }
-const cfgFrom = (s) => ({ map: s.map, mode: s.mode, difficulty: s.difficulty, toWin: s.toWin, killLimit: s.killLimit, teamSize: s.teamSize });
+const cfgFrom = (s) => s.mode === 'duel' ? { map: s.map, mode: 'tdm', difficulty: s.difficulty, toWin: s.toWin, killLimit: 15, teamSize: 2, preset: 'duel' } : { map: s.map, mode: s.mode, difficulty: s.difficulty, toWin: s.toWin, killLimit: s.killLimit, teamSize: s.teamSize, ffaSize: s.ffaSize || 8 };
 let modelsReady = false; const modelsP = loadModels().then(() => { modelsReady = true; }).catch((e) => { modelsReady = true; console.warn('models', e); });
 function startGame(o) { if (modelsReady) startGame2(o); else { document.body.classList.add('loading'); modelsP.then(() => startGame2(o)); } }
 function startGame2(o) {
   stopGame(); hideUI(); app.paused = false;
   const g = new Game(app, { ...o, net: o.role === 'solo' ? null : app.net }); app.game = g; g.start();
+  if (o.quick && app.playT0) { const t0 = app.playT0; app.playT0 = 0; requestAnimationFrame(() => requestAnimationFrame(() => { const ms = Math.round(performance.now() - t0); window.__loadMs = ms; g.hud.toast(`⚡ Loaded in ${(ms / 1000).toFixed(2)} s`); const lt = document.querySelector('#fps'); })); }
   window.__szGame = g;
   if (!isMobile) app.input.lock();
 }
@@ -113,13 +121,14 @@ function settingsModal(back) {
     <label>Field of view <b id="fv">${s.fov}°</b></label><input type="range" id="fov" min="65" max="110" step="1" value="${s.fov}">
     <label>Volume <b id="vv">${Math.round(s.vol * 100)}%</b></label><input type="range" id="vol" min="0" max="1" step="0.05" value="${s.vol}">
     <label>Resolution scale <b id="rv">${Math.round(s.scale * 100)}%</b></label><input type="range" id="scale" min="0.5" max="1" step="0.05" value="${s.scale}">
+    <label>Graphics <b id="qv">${s.quality === 'auto' ? 'Auto (' + ['Low', 'Medium', 'High'][app.renderer.ql] + ')' : s.quality}</b></label><select id="qual"><option value="auto">Auto – picks by FPS</option><option value="low">Low – fastest</option><option value="med">Medium – PBR + bloom</option><option value="high">High – + ambient occlusion</option></select>
     <label class="ck"><input type="checkbox" id="sh" ${s.shadows ? 'checked' : ''}> Shadows</label>
     <label class="ck"><input type="checkbox" id="fp" ${s.fps ? 'checked' : ''}> Show FPS counter (F2)</label>
     <button id="ok" class="primary">Done</button></div>`, app.game ? 'pause' : 'menu');
-  const upd = () => { s.sens = +$('#sens').value; s.fov = +$('#fov').value; s.vol = +$('#vol').value; s.scale = +$('#scale').value; s.shadows = $('#sh').checked; s.fps = $('#fp').checked;
+  const upd = () => { s.sens = +$('#sens').value; s.fov = +$('#fov').value; s.vol = +$('#vol').value; s.scale = +$('#scale').value; s.shadows = $('#sh').checked; s.quality = $('#qual').value; s.fps = $('#fp').checked;
     $('#sv').textContent = s.sens.toFixed(2); $('#fv').textContent = s.fov + '°'; $('#vv').textContent = Math.round(s.vol * 100) + '%'; $('#rv').textContent = Math.round(s.scale * 100) + '%';
-    setVolume(s.vol); app.renderer.apply({ shadows: s.shadows, scale: s.scale }); if (app.game) { app.game.fpsOn = s.fps; app.game.hud.fps(s.fps ? 0 : null); } app.saveSettings(); };
-  ui.querySelectorAll('input').forEach((i) => (i.oninput = upd));
+    setVolume(s.vol); app.renderer.apply({ shadows: s.shadows, scale: s.scale, quality: s.quality }); if (app.game) { app.game.fpsOn = s.fps; app.game.hud.fps(s.fps ? 0 : null); } app.saveSettings(); };
+  $('#qual').value = s.quality; ui.querySelectorAll('input').forEach((i) => (i.oninput = upd)); $('#qual').onchange = upd;
   $('#ok').onclick = back;
 }
 function howTo(back) {
@@ -144,11 +153,13 @@ function showEnd(g, e) {
   const mvp = [...roster].sort((a, b) => b[4] - a[4] || b[9] - a[9])[0];
   const row = (r) => `<tr class="${r[0] === g.myId ? 'me' : ''}"><td>${esc(r[1])}${r[0] === mvp[0] ? ' ⭐' : ''}</td><td>${r[4]}</td><td>${r[5]}</td><td>${(r[4] / Math.max(1, r[5])).toFixed(2)}</td><td>${r[6]}</td><td>${r[4] ? Math.round(r[6] / r[4] * 100) : 0}%</td><td>${r[9]}</td></tr>`;
   const tbl = (t) => `<div class="sbt ${t}"><h3>${TEAM_NAME[t]} <span>${e.sc[t]}</span></h3><table><tr><th>Name</th><th>K</th><th>D</th><th>K/D</th><th>HS</th><th>HS%</th><th>DMG</th></tr>${roster.filter((r) => r[2] === t).sort((a, b) => b[4] - a[4]).map(row).join('')}</table></div>`;
+  const ffaTbl = () => `<div class="sbt G"><h3>Free For All</h3><table><tr><th>Name</th><th>K</th><th>D</th><th>K/D</th><th>HS</th><th>HS%</th><th>DMG</th></tr>${[...roster].sort((a, b) => b[4] - a[4]).map(row).join('')}</table></div>`;
+  const ffa = g.cfg.mode === 'ffa';
   const canRestart = g.role !== 'client';
   screen(`<div class="panel wide end"><div class="result ${won ? 'win' : e.win ? 'lose' : ''}">${e.win ? (won ? 'VICTORY' : 'DEFEAT') : 'DRAW'}</div>
-    <div class="sub">${TEAM_NAME.R} ${e.sc.R} – ${e.sc.G} ${TEAM_NAME.G} · ${g.world.map.name} · MVP ${esc(mvp[1])}</div>
+    <div class="sub">${ffa ? `Free For All · best bot ${e.sc.R} – best player ${e.sc.G}` : `${TEAM_NAME.R} ${e.sc.R} – ${e.sc.G} ${TEAM_NAME.G}`} · ${g.world.map.name} · MVP ${esc(mvp[1])}</div>
     ${mine ? `<div class="mystats"><div><b>${mine[4]}</b>Kills</div><div><b>${mine[5]}</b>Deaths</div><div><b>${(mine[4] / Math.max(1, mine[5])).toFixed(2)}</b>K/D</div><div><b>${mine[6]}</b>Headshots</div><div><b>${E.r}</b>Rating ${delta >= 0 ? '+' : ''}${delta}</div></div>` : ''}
-    <div class="sbcols">${tbl('R')}${tbl('G')}</div>
+    <div class="sbcols">${ffa ? ffaTbl() : tbl('R') + tbl('G')}</div>
     <div class="row">${canRestart ? '<button id="again" class="primary">Play again</button>' : '<span class="muted">Waiting for the host to start another match…</span>'}${g.role === 'host' ? '<button id="lob">Back to lobby</button>' : ''}<button id="menu">Main menu</button></div></div>`, 'pause end');
   if ($('#again')) $('#again').onclick = () => { if (g.role === 'solo') startGame(g.o); else hostStart(); };
   if ($('#lob')) $('#lob').onclick = () => { stopGame(); app.lobby.started = false; app.net.broadcast({ t: 'lobby', lobby: app.lobby }); lobbyScreen(); };
