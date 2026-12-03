@@ -89,7 +89,7 @@ async function pulseFire(p, n, aimId, gap = 210, stop) { for (let i = 0; i < n; 
 
 /* ================= MULTIPLAYER ================= */
 {
-  const cA = await b.newContext({ viewport: { width: 1100, height: 680 } }), cB = await b.newContext({ viewport: { width: 1100, height: 680 } });
+  const cA = await b.newContext({ viewport: { width: 1280, height: 800 } }), cB = await b.newContext({ viewport: { width: 1280, height: 800 } });
   const A = await cA.newPage(), B = await cB.newPage(); watch(A, 'host'); watch(B, 'guest');
   await A.goto(URL); await A.waitForSelector('#host'); await A.fill('#nm', 'AtifHost'); await A.click('#host');
   await A.waitForSelector('#lk', { timeout: 45000 }); const link = await A.inputValue('#lk'); log('share link:', link);
@@ -100,7 +100,7 @@ async function pulseFire(p, n, aimId, gap = 210, stop) { for (let i = 0; i < n; 
   await A.click('.jt[data-t="G"]'); await B.click('.jt[data-t="R"]');
   await A.waitForFunction(() => __sz.lobby().players.find((p) => p.name === 'Friend')?.team === 'R', null, { timeout: 15000 });
   await A.fill('#lchatin', 'hi friend'); await A.press('#lchatin', 'Enter'); await A.waitForTimeout(800);
-  await A.screenshot({ path: SHOTS + '09-multiplayer-lobby-host.png' }); await B.screenshot({ path: SHOTS + '09b-multiplayer-lobby-guest.png' });
+  await A.evaluate(() => { document.activeElement?.blur(); document.querySelector('#ui').scrollTop = 0; }); await B.evaluate(() => { document.querySelector('#ui').scrollTop = 0; }); await A.screenshot({ path: SHOTS + '09-multiplayer-lobby-host.png' }); await B.screenshot({ path: SHOTS + '09b-multiplayer-lobby-guest.png' });
   ok('guest joined lobby through share link; teams picked; lobby chat', (await B.textContent('.lobby')).includes('AtifHost') && (await B.textContent('.lchat')).includes('hi friend'), await A.evaluate(() => __sz.lobby().players.map((p) => p.name + ':' + p.team)));
   const guestId = await A.evaluate(() => __sz.lobby().players.find((p) => p.name === 'Friend').id);
   await A.click('#start');
