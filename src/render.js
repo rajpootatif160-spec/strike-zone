@@ -325,7 +325,7 @@ export class Renderer {
   setQuality(q) {
     this.settings.quality = q; this.auto = q === 'auto';
     const lv = { low: 0, med: 1, high: 2 }[q]; let want = lv;
-    if (this.auto) want = Math.min(+(localStorage.getItem('sz.ql') ?? (matchMedia('(pointer: coarse)').matches ? 0 : 1)), +(localStorage.getItem('sz.qcap') ?? 2));
+    if (this.auto) want = Math.min(+(localStorage.getItem('sz.ql') ?? (matchMedia('(pointer: coarse)').matches ? 0 : 2)), +(localStorage.getItem('sz.qcap') ?? 2));
     this.setLevel(want);
   }
   setLevel(l) {
