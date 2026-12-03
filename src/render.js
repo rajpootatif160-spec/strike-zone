@@ -377,7 +377,7 @@ export class Renderer {
   }
   /** called each frame: in auto mode steps the post/env tier up or down by measured frame rate (materials switch at the next map load) */
   autoTick(dt) {
-    if (!this.auto || dt <= 0 || dt > 0.5) return; const a = this.qAcc; a.t += dt; a.n++;
+    if (!this.auto || dt <= 0 || dt > 3) return; const a = this.qAcc; a.t += dt; a.n++;
     if (a.t < 2.5) return; const fps = a.n / a.t; a.t = 0; a.n = 0;
     if (fps < 46 && this.ql > 0) { localStorage.setItem('sz.qcap', String(this.ql - 1)); localStorage.setItem('sz.ql', String(this.ql - 1)); this.setLevel(this.ql - 1); }
     else if (fps >= 58 && this.ql < Math.min(2, +(localStorage.getItem('sz.qcap') ?? 2))) { if (++a.good >= 2) { localStorage.setItem('sz.ql', String(this.ql + 1)); const g = 0; this.setLevel(this.ql + 1); } }
