@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = import.meta.env.BASE_URL || './';
@@ -42,7 +42,7 @@ export function applyPBR(m, tex) {
   });
 }
 export function loadEnv(r) {
-  return new RGBELoader().loadAsync(BASE + 'env/sky.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(r); const rt = pm.fromEquirectangular(t); t.dispose(); pm.dispose(); return rt.texture; });
+  return new HDRLoader().loadAsync(BASE + 'env/sky.hdr').then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(r); const rt = pm.fromEquirectangular(t); t.dispose(); pm.dispose(); return rt.texture; });
 }
 
 const GRADE = { uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 }, con: { value: 1.08 }, vig: { value: 0.55 }, warm: { value: 0.03 } },

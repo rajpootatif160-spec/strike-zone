@@ -164,15 +164,12 @@ async function pulseFire(p, n, aimId, gap = 210, stop) { for (let i = 0; i < n; 
   await p.evaluate(() => { __sz.teleport(49, 2.5, Math.PI / 2); window.__tr = []; window.__trI = setInterval(() => { const m = __sz.sim().players.get('me'); window.__tr.push({ sp: Math.hypot(m.vx, m.vz), sl: m.sl || 0, cr: m.cr, y: m.y, og: m.og, eye: __sz.game().eyePos()[1] }); }, 30); });
   await p.keyboard.down('KeyW'); await p.keyboard.down('ShiftLeft'); await p.waitForTimeout(650);
   const runN = await p.evaluate(() => window.__tr.length); await p.keyboard.down('ControlLeft'); await p.waitForTimeout(160); await SH('v2-slide.png'); await p.keyboard.up('ControlLeft'); await p.waitForTimeout(900);
-  // second run: press slide + jump together (headless frame latency is too high to time a mid-slide jump)
-  await p.evaluate(() => { __sz.teleport(52, 2.5, Math.PI / 2); window.__jm = -1; }); await p.waitForTimeout(900); await p.evaluate(() => { window.__jm = window.__tr.length; });
-  await p.keyboard.down('ControlLeft'); await p.keyboard.down('Space'); await p.waitForTimeout(500);
-  await p.keyboard.up('Space'); await p.keyboard.up('ControlLeft'); await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
+  await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
+  const sj = await p.evaluate(() => __sz.slideJumpProbe()); // deterministic 1/60 steps of the shared movement code on this map (headless frame latency is too high to time a mid-slide jump with real key presses)
   const tr = await p.evaluate(() => { clearInterval(window.__trI); return window.__tr; }); const pre = tr.slice(0, runN), post = tr.slice(runN);
-  const post1 = post.slice(0, Math.max(1, (await p.evaluate(() => window.__jm)) - runN)), runSp = Math.max(...pre.map((x) => x.sp)), sl = Math.max(...post1.map((x) => x.sl)), cr = Math.max(...post.map((x) => x.cr)), eye = Math.min(...post.map((x) => x.eye)), peak = Math.max(...post.map((x) => x.y)), slideSp = Math.max(...post.map((x) => x.sp));
+  const post1 = post, runSp = Math.max(...pre.map((x) => x.sp)), sl = Math.max(...post1.map((x) => x.sl)), cr = Math.max(...post.map((x) => x.cr)), eye = Math.min(...post.map((x) => x.eye)), peak = Math.max(...post.map((x) => x.y)), slideSp = Math.max(...post.map((x) => x.sp));
   ok('slide: Ctrl while running starts a slide (speed boost, lowered hitbox + camera)', sl > 0 && cr > 0.5 && eye < 1.62 && slideSp >= runSp, { runSpeed: +runSp.toFixed(2), slideSpeed: +slideSp.toFixed(2), slideTimer: +sl.toFixed(2), crouch: +cr.toFixed(2), eyeY: +eye.toFixed(2) });
-  const jm = await p.evaluate(() => window.__jm), air = tr.slice(jm); // samples after Ctrl+Space
-  ok('slide-jump: jumping out of a slide leaves the ground with momentum', air.some((x) => !x.og && x.sp > runSp * 0.85), { airborneSamples: air.filter((x) => !x.og).length, airSpeed: +Math.max(...air.filter((x) => !x.og).map((x) => x.sp), 0).toFixed(2), runSpeed: +runSp.toFixed(2) });
+  ok('slide-jump: jumping out of a slide leaves the ground with momentum', sj.slid && sj.air > 5 && sj.peak > 0.4 && sj.airSp > sj.runSp, sj);
   await p.evaluate(() => __sz.game().onEvent({ k: 'hit', by: 'me', to: 'zz', d: 40, hs: 1, fx: 0, fz: 0 }));
   ok('headshot hit marker is gold (hs class)', (await p.getAttribute('#hm', 'class')).includes('hs'));
   await p.evaluate(() => __sz.game().onEvent({ k: 'kill', by: 'me', to: 'zz', w: 'p9', hs: 0, mk: 2, sp: 2, x: 0, y: 0, z: 0 }));

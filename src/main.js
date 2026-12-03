@@ -1,4 +1,5 @@
 import { loadModels } from './models.js';
+import { move as mvStep, K as MK, DT as MDT } from './movement.js';
 import './style.css';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -272,6 +273,14 @@ function lobbyScreen() {
 
 // ---------- test hooks (used by the headless e2e test) ----------
 window.__sz = {
+  // deterministic movement probe on the real map: runs, slides, jumps out of the slide
+  slideJumpProbe() { const s = app.game.sim, me = s.players.get('me'), p = { ...me, x: 52, z: 2.5, y: me.y, vx: 0, vy: 0, vz: 0, yaw: Math.PI / 2, og: true, sl: 0, slc: 0, cr: 0, pc: false, hop: false };
+    const run = MK.W | MK.SPRINT, out = []; let runSp = 0;
+    for (let i = 0; i < 50; i++) { mvStep(s.world, p, { k: run, yaw: p.yaw }, MDT); runSp = Math.max(runSp, Math.hypot(p.vx, p.vz)); }
+    mvStep(s.world, p, { k: run | MK.CROUCH, yaw: p.yaw }, MDT); const slid = p.sl > 0, slideSp = Math.hypot(p.vx, p.vz);
+    for (let i = 0; i < 6; i++) mvStep(s.world, p, { k: run | MK.CROUCH, yaw: p.yaw }, MDT);
+    const y0 = p.y; for (let i = 0; i < 30; i++) { mvStep(s.world, p, { k: run | MK.CROUCH | MK.JUMP, yaw: p.yaw }, MDT); out.push({ og: p.og, sp: Math.hypot(p.vx, p.vz), dy: p.y - y0 }); }
+    return { runSp, slid, slideSp, air: out.filter((o) => !o.og).length, airSp: Math.max(...out.map((o) => o.sp)), peak: Math.max(...out.map((o) => o.dy)) }; },
   game: () => app.game, sim: () => app.game?.sim, lobby: () => app.lobby, room: () => app.lobby?.room && roomLink(app.lobby.room),
   state() {
     const g = app.game; if (!g) return { screen: ui.className };
