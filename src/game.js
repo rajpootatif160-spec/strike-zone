@@ -222,7 +222,7 @@ export class Game {
   }
   // ---------- render frame ----------
   players() {
-    if (this.sim) return [...this.sim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, cr: p.cr, alive: p.alive, hp: p.hp, w: p.slot === 4 ? 'nade' : p.inv[p.slot] }));
+    if (this.sim) return [...this.sim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, cr: p.cr, alive: p.alive, hp: p.hp, rl: p.reloadT > 0, w: p.slot === 4 ? 'nade_' + p.nadeSel : p.inv[p.slot] }));
     // client: interpolate 100 ms in the past
     const S = this.snaps; if (!S.length) return [];
     const rt = performance.now() - 105; let a = S[0], b = S[0];
@@ -231,7 +231,7 @@ export class Game {
     const am = new Map(a.s.P.map((p) => [p[0], p]));
     return b.s.P.map((q) => {
       const p = am.get(q[0]) || q, n = this.who(q[0]);
-      return { id: q[0], name: n.name, team: n.team, x: p[1] + (q[1] - p[1]) * t, y: p[2] + (q[2] - p[2]) * t, z: p[3] + (q[3] - p[3]) * t, yaw: lerpA(p[4], q[4], t), pitch: p[5] + (q[5] - p[5]) * t, cr: q[9], alive: !!(q[6] & 1), hp: q[7], w: q[8] };
+      return { id: q[0], name: n.name, team: n.team, x: p[1] + (q[1] - p[1]) * t, y: p[2] + (q[2] - p[2]) * t, z: p[3] + (q[3] - p[3]) * t, yaw: lerpA(p[4], q[4], t), pitch: p[5] + (q[5] - p[5]) * t, cr: q[9], alive: !!(q[6] & 1), hp: q[7], rl: !!(q[6] & 16), w: q[8] };
     });
   }
   frame() {

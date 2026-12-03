@@ -1,3 +1,4 @@
+import { loadModels } from './models.js';
 import './style.css';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -89,7 +90,9 @@ function soloSetup() {
   draw();
 }
 const cfgFrom = (s) => ({ map: s.map, mode: s.mode, difficulty: s.difficulty, toWin: s.toWin, killLimit: s.killLimit, teamSize: s.teamSize });
-function startGame(o) {
+let modelsReady = false; const modelsP = loadModels().then(() => { modelsReady = true; }).catch((e) => { modelsReady = true; console.warn('models', e); });
+function startGame(o) { if (modelsReady) startGame2(o); else { document.body.classList.add('loading'); modelsP.then(() => startGame2(o)); } }
+function startGame2(o) {
   stopGame(); hideUI(); app.paused = false;
   const g = new Game(app, { ...o, net: o.role === 'solo' ? null : app.net }); app.game = g; g.start();
   window.__szGame = g;

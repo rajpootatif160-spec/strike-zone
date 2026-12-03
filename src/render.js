@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CELL, T } from './world.js';
 import { makeTex, siteTex, softTex, holeTex } from './textures.js';
 import { rng } from './maps.js';
+import { Soldier, cloneGun, GUN_FILES } from './models.js';
 const TEAMC = { R: { body: 0xc8703a, dark: 0x4a2c1a, accent: 0xe8b04a, skin: 0xd8a27a }, G: { body: 0x2f5f9e, dark: 0x1b2638, accent: 0x7ec8ff, skin: 0xc99a76 } };
 
 // box geometry with UVs scaled so textures tile at `tile` metres
@@ -141,29 +142,15 @@ export class Renderer {
   }
   // ---------- player models ----------
   model(id, team, name, showName) {
-    let m = this.models.get(id); if (m && m.team === team) return m;
+    let m = this.models.get(id); if (m && m.team === team && m.hasTag === !!showName) return m;
     if (m) this.scene.remove(m.g);
-    const C = TEAMC[team], g = new THREE.Group(), lm = (c) => new THREE.MeshLambertMaterial({ color: c });
-    const body = lm(C.body), dark = lm(C.dark), skin = lm(C.skin), acc = lm(C.accent);
-    const part = (w, h, d, m2, x, y, z, parent = g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m2); o.position.set(x, y, z); o.castShadow = false; parent.add(o); return o; };
-    const hipL = new THREE.Group(), hipR = new THREE.Group(); hipL.position.set(-0.13, 0.85, 0); hipR.position.set(0.13, 0.85, 0); g.add(hipL, hipR);
-    part(0.2, 0.85, 0.24, dark, 0, -0.42, 0, hipL); part(0.2, 0.85, 0.24, dark, 0, -0.42, 0, hipR);
-    part(0.22, 0.12, 0.3, lm(0x222222), 0, -0.8, -0.04, hipL); part(0.22, 0.12, 0.3, lm(0x222222), 0, -0.8, -0.04, hipR);
-    const upper = new THREE.Group(); upper.position.y = 0.85; g.add(upper);
-    part(0.5, 0.62, 0.3, body, 0, 0.31, 0, upper); part(0.52, 0.3, 0.34, acc, 0, 0.42, 0, upper); // vest
-    const head = part(0.27, 0.3, 0.29, skin, 0, 0.78, 0, upper); part(0.3, 0.13, 0.32, dark, 0, 0.92, 0, upper); // helmet
-    part(0.22, 0.06, 0.02, lm(0x111111), 0, 0.8, -0.15, upper); // goggles
-    const arms = new THREE.Group(); arms.position.set(0, 0.52, 0); upper.add(arms);
-    part(0.12, 0.12, 0.5, body, -0.2, -0.05, -0.22, arms); part(0.12, 0.12, 0.5, body, 0.2, -0.05, -0.22, arms);
-    const gun = new THREE.Group(); gun.position.set(0.05, 0, -0.45); arms.add(gun);
-    part(0.07, 0.12, 0.7, lm(0x222222), 0, 0, -0.1, gun); part(0.05, 0.16, 0.08, lm(0x333333), 0, -0.1, 0.05, gun);
+    const g = new THREE.Group(), sol = new Soldier(team); g.add(sol.root);
     let tag = null;
     if (showName) {
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48; const x = cv.getContext('2d'); x.font = 'bold 28px system-ui,sans-serif'; x.textAlign = 'center'; x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(28, 6, 200, 36); x.fillStyle = team === 'R' ? '#ffc58a' : '#9fd4ff'; x.fillText(name, 128, 34);
       tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); tag.scale.set(1.2, 0.22, 1); tag.position.y = 2.15; tag.renderOrder = 5; g.add(tag);
     }
-    const fl = this.flash.clone(); fl.material = this.flash.material; fl.scale.setScalar(0.6); fl.position.set(0, 0, -0.55); fl.visible = false; gun.add(fl);
-    m = { g, hipL, hipR, upper, arms, gun, head, tag, team, fl, flT: 0, walk: 0, dead: 0, lx: null, lz: null };
+    m = { g, sol, tag, team, hasTag: !!showName, dead: 0, lx: null, lz: null, sp: 0, lastFire: -9 };
     this.scene.add(g); this.models.set(id, m); return m;
   }
   syncPlayers(list, localId, dt, localTeam) {
@@ -175,19 +162,16 @@ export class Renderer {
       m.g.visible = !isLocal && (p.alive || m.dead < 6);
       if (!m.g.visible) continue;
       m.g.position.set(p.x, p.y, p.z); m.g.rotation.y = p.yaw;
-      const sp = m.lx == null ? 0 : Math.hypot(p.x - m.lx, p.z - m.lz) / Math.max(dt, 1e-3); m.lx = p.x; m.lz = p.z;
-      m.walk += Math.min(sp, 7) * dt * 2.2; const sw = Math.sin(m.walk) * Math.min(1, sp / 3) * 0.7;
-      const cr = p.cr || 0;
-      m.hipL.rotation.x = sw - cr * 0.9; m.hipR.rotation.x = -sw - cr * 0.9;
-      m.hipL.position.y = m.hipR.position.y = 0.85 - cr * 0.4; m.upper.position.y = 0.85 - cr * 0.55;
-      m.arms.rotation.x = p.pitch;
-      if (!p.alive) { m.dead += dt; m.g.rotation.x = -Math.min(1, m.dead * 3) * Math.PI / 2; m.g.position.y = p.y + 0.15; if (m.tag) m.tag.visible = false; }
-      else { m.dead = 0; m.g.rotation.x = 0; if (m.tag) m.tag.visible = true; }
-      if (m.flT > 0) { m.flT -= dt; m.fl.visible = m.flT > 0; m.fl.material.rotation = Math.random() * 6; }
+      const raw = m.lx == null ? 0 : Math.hypot(p.x - m.lx, p.z - m.lz) / Math.max(dt, 1e-3); m.lx = p.x; m.lz = p.z;
+      m.sp += (Math.min(raw, 8) - m.sp) * Math.min(1, dt * 12);
+      const s = m.sol; s.setDead(!p.alive);
+      const pw = p.w || 'knife'; if (pw !== s.gunId) s.setGun(pw);
+      if (p.alive) { m.dead = 0; if (m.tag) m.tag.visible = true; s.update(dt, m.sp, p.cr || 0, p.pitch, pw !== 'knife', !!p.rl); }
+      else { m.dead += dt; s.update(dt, 0, 0, 0, false, false); if (m.tag) m.tag.visible = false; }
     }
     for (const [id, m] of this.models) if (!seen.has(id)) { this.scene.remove(m.g); this.models.delete(id); }
   }
-  muzzle(id) { const m = this.models.get(id); if (m) { m.flT = 0.05; m.fl.visible = true; } }
+  muzzle(id) { const m = this.models.get(id); if (m) m.sol.fire(); }
   // ---------- effects ----------
   tracer(a, b, col = 0xffe08a) {
     const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
@@ -257,6 +241,16 @@ export class ViewModel {
     let muz = -0.6;
     // arms
     B(0.075, 0.075, 0.3, sleeve, 0.05, -0.13, 0.13, 0.45); B(0.065, 0.07, 0.09, glove, 0.02, -0.06, -0.02);
+    const gk = id && id.startsWith('nade') ? 'nade' : id, glb = gk && GUN_FILES[gk] && cloneGun(gk);
+    if (glb) {
+      const S = gk === 'nade' ? 1.2 : gk === 'knife' ? 1.3 : 0.62, c = GUN_FILES[gk];
+      glb.scale.setScalar(S); glb.rotation.set(0, Math.PI, 0); glb.position.set(0, 0.02, 0); g.add(glb);
+      muz = -c.len * S * (0.5 + (c.fwd ?? 0.28)) - 0.02;
+      const long = !['p9', 'hawk', 'knife', 'nade'].includes(gk);
+      B(0.055, 0.06, 0.1, glove, 0.0, -0.05, 0.02); B(0.04, 0.04, 0.06, glove, 0.0, -0.01, 0.07); B(0.07, 0.07, 0.3, sleeve, 0.03, -0.1, 0.2, 0.3);
+      if (long) { B(0.07, 0.07, 0.08, glove, -0.01, -0.03, -c.len * S * 0.45); const fa = B(0.075, 0.075, 0.34, sleeve, -0.07, -0.11, -c.len * S * 0.45 + 0.17, 0.5); fa.rotation.y = 0.45; }
+      this.flash.position.set(0, 0.04, muz); g.add(this.flash); return;
+    }
     if (id === 'knife') { B(0.03, 0.04, 0.12, 0x222222, 0, 0, -0.02); const bl = B(0.012, 0.05, 0.26, steel, 0, 0.005, -0.2); bl.scale.y = 1; muz = -0.3; }
     else if (id && id.startsWith('nade')) { const c = id === 'nade_he' ? 0x3a5a2a : id === 'nade_flash' ? 0xb0b0b0 : 0x4a4a4a; const s = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), lm(c)); s.position.set(0, 0.02, -0.04); g.add(s); B(0.03, 0.04, 0.03, 0x888888, 0, 0.08, -0.04); }
     else if (id === 'p9' || id === 'hawk') { const big = id === 'hawk'; B(0.05, 0.06, big ? 0.28 : 0.22, big ? 0x9a9ea6 : metal, 0, 0.03, -0.1); B(0.045, 0.12, 0.06, 0x1d1d1d, 0, -0.04, -0.01, 0.25); muz = big ? -0.25 : -0.22; }

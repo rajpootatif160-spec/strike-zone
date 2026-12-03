@@ -1,6 +1,6 @@
 // Bot AI: A* navigation on the map grid, line of sight, reaction delay, aim error by difficulty,
 // strafing, retreating to cover, investigating sounds/damage, team callouts.
-import { K, eyeH } from './movement.js';
+import { K, eyeH, headY } from './movement.js';
 import { WEAPONS } from './weapons.js';
 const DIFF = {
   easy: { react: 0.7, err0: 10, err1: 3.6, turn: 200, head: 0.12, fov: 60, burst: 4 },
@@ -98,7 +98,7 @@ export class BotBrain {
     if (t) {
       this.seen += dt; this.errT += dt;
       const decay = Math.max(0, 1 - this.errT / 1.4), ef = d.err1 / d.err0 + (1 - d.err1 / d.err0) * decay;
-      const e = s.eye(p), aimY = this.aimPart === 'head' ? t.y + eyeH(t) - 0.02 : t.y + 1.15 - 0.4 * t.cr;
+      const e = s.eye(p), aimY = this.aimPart === 'head' ? t.y + headY(t) : t.y + 1.15 - 0.4 * t.cr;
       const dx = t.x - e[0], dz = t.z - e[2], dist = Math.hypot(dx, dz);
       wantYaw = Math.atan2(-dx, -dz) + this.err[0] * ef - (s.cfg.difficulty === 'hard' ? p.punchY * D2R * 0.8 : 0);
       wantPitch = Math.atan2(aimY - e[1], dist) + this.err[1] * ef - p.punchP * D2R * (s.cfg.difficulty === 'easy' ? 0.3 : 0.75);

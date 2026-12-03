@@ -1,7 +1,7 @@
 // Host-authoritative game simulation (no DOM). Runs on the host for solo and online play.
 import { World, CELL } from './world.js';
 import { getMap } from './maps.js';
-import { move, DT, K, eyeH, bodyH, RADIUS } from './movement.js';
+import { move, DT, K, eyeH, bodyH, RADIUS, HEAD_R } from './movement.js';
 import { WEAPONS, NADES, GEAR, ECON, HEAD_MUL, LEG_MUL } from './weapons.js';
 import { BotBrain, botBuy } from './bots.js';
 
@@ -328,20 +328,19 @@ export class Sim {
 
 // ray vs player hitboxes at state st=[x,y,z,cr]
 export function hitPlayer(o, d, st, maxT, pad = 0) {
-  const [x, y, z, cr] = st, h = 1.8 - 0.55 * cr;
-  // head sphere
+  const [x, y, z, cr] = st, h = 1.8 - 0.55 * cr, hy = 1.45 * h / 1.8;
+  // head sphere (matches the soldier model's head), then body box below it
   let best = null;
-  const hc = [x, y + h - 0.17, z], hr = 0.2 + pad;
+  const hc = [x, y + hy, z], hr = HEAD_R + pad;
   const oc = [o[0] - hc[0], o[1] - hc[1], o[2] - hc[2]], b = oc[0] * d[0] + oc[1] * d[1] + oc[2] * d[2], c = oc[0] ** 2 + oc[1] ** 2 + oc[2] ** 2 - hr * hr, disc = b * b - c;
   if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < maxT) best = { t, part: 'head' }; }
-  // body box
-  const r = 0.3 + pad, lo = [x - r, y, z - r], hi = [x + r, y + h - 0.36, z + r];
+  const r = 0.3 + pad, lo = [x - r, y, z - r], hi = [x + r, y + hy - 0.26, z + r];
   let t0 = 0, t1 = best ? best.t : maxT;
   for (let a = 0; a < 3; a++) {
     if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) { t0 = 1; t1 = 0; break; } continue; }
     let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) [ta, tb] = [tb, ta];
     t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) break;
   }
-  if (t0 <= t1 && t0 > 0) { const hy = o[1] + d[1] * t0; best = { t: t0, part: hy < y + 0.8 - 0.3 * cr ? 'leg' : 'body' }; }
+  if (t0 <= t1 && t0 > 0) { const hh = o[1] + d[1] * t0; best = { t: t0, part: hh < y + 0.6 * (1 - 0.3 * cr) ? 'leg' : 'body' }; }
   return best;
 }

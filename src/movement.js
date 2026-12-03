@@ -31,3 +31,5 @@ export function move(world, p, inp, dt, speedMul = 1, frozen = false) {
   else if (p.og && p.vy <= 0 && oy - g < 0.55) { p.y = g; p.vy = 0; p.og = true; }
   else p.og = false;
 }
+export const headY = (p) => 1.45 * bodyH(p) / 1.8; // centre of the head hitbox above the feet (matches the soldier model's head)
+export const HEAD_R = 0.3;

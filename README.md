@@ -32,6 +32,14 @@ URL=http://localhost:4173/ node tests/e2e.mjs   # Playwright + SwiftShader end-t
 `world.js` grid world, collision, ray casts, A* · `maps.js` map generator, themes, map list · `movement.js` shared player movement · `sim.js` authoritative game simulation (rounds, economy, weapons, grenades, lag compensation) · `bots.js` bot AI · `game.js` client and host loop, prediction, interpolation, events · `render.js` Three.js scene, models, viewmodel, effects · `hud.js` HUD · `net.js` PeerJS · `main.js` menus and lobby · `sound.js` WebAudio synth · `textures.js` procedural canvas textures
 
 ## Assets and licenses
-- All textures are drawn procedurally on canvas at runtime. Models are built from primitive geometry in code, and all sounds are synthesized with WebAudio. No external image, model or audio files are used, so there are no third-party asset licenses.
-- Libraries: [three.js](https://github.com/mrdoob/three.js) (MIT) and [PeerJS](https://github.com/peers/peerjs) (MIT). Online play uses the free public PeerJS signaling server.
-- "Strike Zone", its maps and its weapon names are original and not affiliated with any other game.
+Textures are drawn procedurally on canvas and all sounds are synthesized with WebAudio. The 3D characters and weapon models below are third-party and all **CC0 (public domain)**; no attribution is required, credit is given anyway.
+
+| File (public/models) | Author | Source | License |
+| --- | --- | --- | --- |
+| Soldier_Male.glb, BlueSoldier_Male.glb (rigged, 17 clips: Idle, Walk, Run, Shoot, Death...) | Quaternius | https://quaternius.com/ (CC0 copies: https://app.cinevva.com/game-assets/free-3d-character-models) | CC0 1.0 |
+| guns/quaternius_zombie-apocalypse-kit_Rifle.glb | Quaternius | https://quaternius.com/packs/zombieapocalypsekit.html | CC0 1.0 |
+| guns/quaternius_toon-shooter-kit_Pistol.glb | Quaternius | https://quaternius.com/ (Toon Shooter Game Kit) | CC0 1.0 |
+| guns/kenney_weapon-pack_{pistol,shotgun,sniper,knife_sharp,grenade}.glb | Kenney | https://kenney.nl/assets/weapon-pack | CC0 1.0 |
+| guns/kenney_space-kit_weapon_rifle.glb | Kenney | https://kenney.nl/assets/space-kit | CC0 1.0 |
+
+The team looks are the same CC0 rigs recoloured at load time (Raiders tan/orange, Guardians blue). Characters are cloned with `SkeletonUtils.clone` and share geometry and materials per team.
