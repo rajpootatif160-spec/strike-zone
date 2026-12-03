@@ -36,17 +36,18 @@ URL=http://localhost:4173/ node tests/e2e.mjs   # Playwright + SwiftShader end-t
 `world.js` grid world, collision, ray casts, A* · `maps.js` map generator, themes, map list · `movement.js` shared player movement · `sim.js` authoritative game simulation (rounds, economy, weapons, grenades, lag compensation) · `bots.js` bot AI · `game.js` client and host loop, prediction, interpolation, events · `render.js` Three.js scene, models, viewmodel, effects · `hud.js` HUD · `net.js` PeerJS · `main.js` menus and lobby · `sound.js` WebAudio synth · `textures.js` procedural canvas textures
 
 ## Assets and licenses
-Textures are drawn procedurally on canvas and all sounds are synthesized with WebAudio. The 3D characters and weapon models below are third-party and all **CC0 (public domain)**; no attribution is required, credit is given anyway.
+The full list, including the **CC BY 4.0** attributions, is in [CREDITS.md](CREDITS.md) and on the in-game **Credits** screen. Sounds are synthesized with WebAudio.
 
 | File (public/models) | Author | Source | License |
 | --- | --- | --- | --- |
-| Soldier_Male.glb, BlueSoldier_Male.glb (rigged, 17 clips: Idle, Walk, Run, Shoot, Death...) | Quaternius | https://quaternius.com/ (CC0 copies: https://app.cinevva.com/game-assets/free-3d-character-models) | CC0 1.0 |
-| guns/quaternius_zombie-apocalypse-kit_Rifle.glb | Quaternius | https://quaternius.com/packs/zombieapocalypsekit.html | CC0 1.0 |
-| guns/quaternius_toon-shooter-kit_Pistol.glb | Quaternius | https://quaternius.com/ (Toon Shooter Game Kit) | CC0 1.0 |
-| guns/kenney_weapon-pack_{pistol,shotgun,sniper,knife_sharp,grenade}.glb | Kenney | https://kenney.nl/assets/weapon-pack | CC0 1.0 |
-| guns/kenney_space-kit_weapon_rifle.glb | Kenney | https://kenney.nl/assets/space-kit | CC0 1.0 |
-
-The team looks are the same CC0 rigs recoloured at load time (Raiders tan/orange, Guardians blue). Characters are cloned with `SkeletonUtils.clone` and share geometry and materials per team.
+| real/Soldier.glb (Idle/Walk/Run) | Adobe Mixamo character, from the three.js examples | https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf | Mixamo terms (royalty-free in projects, not CC; not for standalone redistribution) |
+| real/smg.glb | "MP5 Submachine Gun" by Rotuma | https://sketchfab.com/3d-models/mp5-submachine-gun-a73b61932a0e4eecb5db5c63c158aa24 | CC BY 4.0 |
+| real/carbine.glb | "Classic M4" by SpatialNeglect | https://sketchfab.com/3d-models/classic-m4-31a6d8c46eae4750bcf3458dee2d4b45 | CC BY 4.0 |
+| real/pistol_ph.glb | Mateusz Sadek / Poly Haven | https://polyhaven.com/a/service_pistol | CC0 1.0 |
+| real/{pistol, pump_shotgun, sniper_rifle}.glb | Styloo (shotgun sights by TMC) | via https://github.com/zees-games/fc-weapons | CC0 1.0 |
+| real/rifle.glb | Lamoot (OpenGameArt), reworked by TMC | via fc-weapons | CC0 1.0 |
+| real/knife.glb | Vinrax (OpenGameArt) | via fc-weapons | CC0 1.0 |
+| guns/kenney_weapon-pack_grenade.glb | Kenney | https://kenney.nl/assets/weapon-pack | CC0 1.0 |
 
 ### Realism-pass assets (all CC0)
 | Files | Author | Source | License |

@@ -72,14 +72,15 @@ function home() {
     <div class="namebox"><label>Your name</label><input id="nm" maxlength="16" value="${esc(name)}"><div class="elo">Rating <b>${e.r}</b> · ${e.w}W ${e.l}L</div></div>
     <div class="big"><button id="play" class="primary playnow">⚡ PLAY NOW<small>instant Free-For-All vs bots · random map</small></button></div>
     <div class="big"><button id="solo">🎯 Custom match (modes, maps, shop)</button><button id="host">🔗 Create online room</button></div>
-    <div class="small"><button id="set">⚙ Settings</button><button id="how">❓ How to play</button></div>
-    <div class="foot">Original game · procedural art and synthesized sounds · Three.js + PeerJS</div></div>`, 'menu');
+    <div class="small"><button id="set">⚙ Settings</button><button id="how">❓ How to play</button><button id="credits">📜 Credits</button></div>
+    <div class="foot">Original game · CC0 / CC BY models (see Credits) · synthesized sounds · Three.js + PeerJS</div></div>`, 'menu');
   $('#nm').oninput = (ev) => { name = ev.target.value.trim().slice(0, 16) || 'Player'; localStorage.setItem('sz.name', name); };
   $('#play').onclick = quickPlay;
   $('#solo').onclick = () => { unlock(); soloSetup(); };
   $('#host').onclick = () => { unlock(); hostRoom(); };
   $('#set').onclick = () => settingsModal(home);
   $('#how').onclick = () => howTo(home);
+  $('#credits').onclick = () => credits(home);
 }
 function quickPlay() {
   unlock(); app.playT0 = performance.now(); const map = MAPS[(Math.random() * MAPS.length) | 0].id;
@@ -132,10 +133,22 @@ function settingsModal(back) {
   $('#qual').value = s.quality; ui.querySelectorAll('input').forEach((i) => (i.oninput = upd)); $('#qual').onchange = upd;
   $('#ok').onclick = back;
 }
+function credits(back) {
+  const row = (w, a, l, u) => `<div><h4>${w}</h4><p>${a} · <b>${l}</b>${u ? ` · <span class="cred-url">${u}</span>` : ''}</p></div>`;
+  screen(`<div class="panel"><h2>Credits</h2><div class="how">
+    ${row('Viper SMG model', '"MP5 Submachine Gun" by Rotuma (Sketchfab), re-compressed', 'CC BY 4.0', 'sketchfab.com/3d-models/mp5-submachine-gun-a73b61932a0e4eecb5db5c63c158aa24')}
+    ${row('Tempest carbine model', '"Classic M4" by SpatialNeglect (Sketchfab), re-compressed', 'CC BY 4.0', 'sketchfab.com/3d-models/classic-m4-31a6d8c46eae4750bcf3458dee2d4b45')}
+    ${row('Other weapons', 'Poly Haven / Mateusz Sadek (pistol), Styloo, Lamoot, Vinrax, TMC; packaged by zees-games/fc-weapons; Kenney (grenades)', 'CC0')}
+    ${row('Soldiers', 'Mixamo character and animations (Adobe), via the three.js examples', 'Mixamo licence')}
+    ${row('Textures, sky, props', 'ambientCG, Poly Haven (Greg Zaal and others)', 'CC0')}
+    ${row('Code', 'Original. Built with Three.js, PeerJS, meshoptimizer (MIT)', 'MIT libs')}
+  </div><button id="ok" class="primary">Back</button></div>`, app.game ? 'pause' : 'menu');
+  $('#ok').onclick = back;
+}
 function howTo(back) {
   screen(`<div class="panel"><h2>How to play</h2><div class="how">
     <div><h4>Move</h4><p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>C</kbd> crouch · <kbd>Shift</kbd> sprint · <kbd>X</kbd> walk quietly</p></div>
-    <div><h4>Shoot</h4><p>Mouse to aim · <kbd>Left click</kbd> fire · <kbd>Right click</kbd> scope (sniper) or heavy stab (knife) · <kbd>R</kbd> reload</p></div>
+    <div><h4>Shoot</h4><p>Mouse to aim · <kbd>Left click</kbd> fire · <kbd>Right click</kbd> aim down sights (tighter spread), scope (sniper) or heavy stab (knife) · <kbd>R</kbd> reload</p></div>
     <div><h4>Weapons</h4><p><kbd>1</kbd> primary · <kbd>2</kbd> pistol · <kbd>3</kbd> knife · <kbd>4</kbd>/<kbd>G</kbd> grenades (press again to cycle) · <kbd>Q</kbd> last weapon · mouse wheel</p></div>
     <div><h4>Match</h4><p><kbd>B</kbd> shop during buy time · <kbd>Tab</kbd> scoreboard · <kbd>Enter</kbd> chat · <kbd>Esc</kbd> menu · <kbd>F2</kbd> FPS</p></div>
     <div><h4>Rules</h4><p><b>Elimination:</b> each round starts with a 15s buy phase. Wipe out the other team to win the round; if time runs out the team with more players alive wins (ties go to the Guardians). Dead players return next round. <b>Team Deathmatch:</b> respawn after 3s with 2.5s spawn protection; first team to the kill limit wins.</p></div>
