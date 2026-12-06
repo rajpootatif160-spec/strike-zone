@@ -353,7 +353,7 @@ export class Game {
     this.R.cam.rotation.set(pitch + (alive ? punch[0] * 0.5 * D2R : 0) + C.land * 0.6 + (alive ? (C.kick || 0) : 0), yaw + (alive ? punch[1] * 0.5 * D2R + (Math.random() - 0.5) * (C.shake || 0) * 0.006 : 0), this.camRoll || 0, 'YXZ');
     const fov = (scoped ? WEAPONS.longbow.scope : this.app.settings.fov * (1 - 0.22 * (this.vm?.ads || 0))) + (scoped ? 0 : C.fovk);
     if (Math.abs(this.R.cam.fov - fov) > 0.01) { this.R.cam.fov = fov; this.R.cam.updateProjectionMatrix(); }
-    inp.zoom = scoped ? 0.3 : 1;
+    inp.zoom = scoped ? 0.3 : 1 - 0.2 * (this.vm?.ads || 0); // slower mouse while aiming down sights
     this.camPos = eye;
     // models
     const showList = list.map((p) => (p.id === this.spec ? { ...p, id: '__spec_hidden' + p.id } : p));

@@ -71,7 +71,7 @@ export class Renderer {
     const sd = new THREE.Vector3(...th.sunDir).normalize(), c = new THREE.Vector3(world.W / 2, 0, world.D / 2);
     sun.position.copy(c).addScaledVector(sd, 120); sun.target.position.copy(c); G.add(sun, sun.target);
     sun.castShadow = !!this.settings.shadows; const half = Math.max(world.W, world.D) * 0.6;
-    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 10, far: 300 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 10, far: 300 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = Math.max(0.06, (half * 2 / 2048) * 1.4); // normal bias ~1.4 shadow texels: no acne on large maps
     sun.shadow.camera.updateProjectionMatrix();
     // ground (extends past the map)
     const ft = makeTex(...th.floor).clone(); ft.needsUpdate = true; ft.repeat.set(world.W * 3 / 5, world.D * 3 / 5);
