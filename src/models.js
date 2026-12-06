@@ -9,7 +9,7 @@ const BASE = import.meta.env.BASE_URL + 'models/';
 // `len` = grip-to-muzzle distance, `fwd` 0.5 so that len * (0.5 + fwd) is the muzzle; `fg` = foregrip distance for the support hand.
 export const GUN_FILES = {
   p9: { f: 'real/pistol_ph.glb', real: 1, len: 0.155, fwd: 0.5, fg: 0, kind: 'pistol' },
-  hawk: { f: 'real/pistol.glb', real: 1, len: 0.11, fwd: 0.5, fg: 0, kind: 'pistol', s: 1.25, flip: 1 },
+  hawk: { f: 'real/pistol.glb', real: 1, len: 0.11, fwd: 0.5, fg: 0, kind: 'pistol', s: 1.25 },
   viper: { f: 'real/smg.glb', real: 1, len: 0.39, fwd: 0.5, fg: 0.2 },
   breacher: { f: 'real/pump_shotgun.glb', real: 1, len: 0.445, fwd: 0.5, fg: 0.25 },
   falcon: { f: 'real/rifle.glb', real: 1, len: 0.57, fwd: 0.5, fg: 0.27 },
@@ -28,8 +28,12 @@ const load = (u) => new Promise((res, rej) => loader.load(BASE + u, res, undefin
 function prepReal(gltf, cfg) {
   const root = gltf.scene.clone(true), wrap = new THREE.Group(), inner = new THREE.Group(); inner.add(root); wrap.add(inner);
   if (cfg.knife) inner.rotation.x = Math.PI / 2; else inner.rotation.y = cfg.flip ? 0 : Math.PI; // muzzle -> +Z
-  inner.scale.setScalar(cfg.s || 1); inner.updateMatrixWorld(true); { const bx = new THREE.Box3().setFromObject(wrap); wrap.userData.top = bx.max.y; wrap.userData.bot = bx.min.y; }
-  wrap.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; if (o.material) { o.material = o.material.clone(); o.material.envMapIntensity = 1.2; } } });
+  inner.scale.setScalar(cfg.s || 1); inner.updateMatrixWorld(true); { const bx = new THREE.Box3().setFromObject(wrap); wrap.userData.top = bx.max.y; wrap.userData.bot = bx.min.y;
+    // barrel tip: average of the vertices within 2 cm of the front-most point (muzzle points to +Z here)
+    const v = new THREE.Vector3(); let sx = 0, sy = 0, n = 0; const zf = bx.max.z;
+    wrap.traverse((o) => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (v.z > zf - 0.02) { sx += v.x; sy += v.y; n++; } } });
+    wrap.userData.muz = [n ? sx / n : 0, n ? sy / n : 0, zf]; }
+  wrap.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; if (o.material) { o.material = o.material.clone(); o.material.envMapIntensity = 1.2; o.material.roughness = Math.max(0.38, o.material.roughness ?? 1); } } });
   wrap.userData.cfg = cfg; return wrap;
 }
 function prepGun(gltf, cfg) {
@@ -99,7 +103,7 @@ export class Soldier {
     this.gunObj = g; this.gunCfg = GUN_FILES[key]; g.rotation.y = Math.PI; this.gunHold.add(g); // muzzle -> -Z (forward)
     const pistol = this.gunCfg.kind === 'pistol' || key === 'knife' || key === 'nade';
     this.gunHold.position.set(pistol ? 0.02 : 0.0, pistol ? -0.02 : 0.0, pistol ? -0.36 : -0.1);
-    this.muzzle = new THREE.Sprite(flashMat); this.muzzle.visible = false; this.muzzle.position.set(0, 0.02, this.gunCfg.len * (0.5 + (this.gunCfg.fwd ?? 0.28))); g.add(this.muzzle); this.muzzle.scale.setScalar(0.35);
+    this.muzzle = new THREE.Sprite(flashMat); this.muzzle.visible = false; { const mz = g.userData.muz; if (mz) this.muzzle.position.set(mz[0], mz[1], mz[2] + 0.02); else this.muzzle.position.set(0, 0.02, this.gunCfg.len * (0.5 + (this.gunCfg.fwd ?? 0.28))); } g.add(this.muzzle); this.muzzle.scale.setScalar(0.35);
   }
   // rotate `bone` so the direction from it to `childPos` (world) points at `target` (world)
   aimBone(bone, childPos, target) {
@@ -128,11 +132,11 @@ export class Soldier {
     const walkW = THREE.MathUtils.clamp(speed / 2.2, 0, 1) * (speed < 3.6 ? 1 : 1 - THREE.MathUtils.clamp((speed - 3.6) / 1.2, 0, 1));
     const runW = THREE.MathUtils.clamp((speed - 3.6) / 1.2, 0, 1), idleW = Math.max(0, 1 - walkW - runW), k = Math.min(1, dt * 10);
     for (const [n, t] of [['Idle', idleW], ['Walk', walkW], ['Run', runW]]) { this.w[n] += (t - this.w[n]) * k; this.A[n].setEffectiveWeight(Math.max(0.0001, this.w[n])); }
-    this.A.Walk.timeScale = THREE.MathUtils.clamp(speed / 1.6, 0.5, 1.6) * (cr > 0.5 ? 0.7 : 1); this.A.Run.timeScale = THREE.MathUtils.clamp(speed / 5.4, 0.8, 1.4);
+    this.A.Walk.timeScale = THREE.MathUtils.clamp(speed / 1.6, 0.5, 1.6) * (cr > 0.5 ? 0.7 : 1); this.A.Run.timeScale = THREE.MathUtils.clamp(speed / 4.6, 0.7, 1.2);
     if (this.fireT > 0) this.fireT -= dt; this.kick = Math.max(0, this.kick - dt * 10);
     if (this.flT > 0) this.flT -= dt; if (this.muzzle) { this.muzzle.visible = this.flT > 0; this.muzzle.material.rotation = Math.random() * 6; }
     m.update(dt);
-    this.root.position.y = -0.42 * cr; // crouch: lower the whole body (legs fold into the floor slightly)
+    this.root.position.y = -0.49 * cr; // crouch: lower the whole body (legs fold into the floor slightly)
     // spine pitch toward the look direction
     this.root.updateMatrixWorld(true);
     const ax = V().set(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(Q()));
@@ -142,7 +146,7 @@ export class Soldier {
     }
     // gun mount: chest height, pitched with the look, recoil and reload motion
     const rl = reloading ? 1 : 0; this.rl = (this.rl || 0) + (rl - (this.rl || 0)) * Math.min(1, dt * 8);
-    this.mount.position.set(0.12, 1.36 - 0.42 * cr, 0); this.mount.rotation.set(pitch + this.kick * 0.08 - this.rl * 0.5, 0, this.rl * 0.3);
+    this.mount.position.set(0.12, 1.36 - 0.49 * cr, 0); this.mount.rotation.set(pitch + this.kick * 0.08 - this.rl * 0.5, 0, this.rl * 0.3);
     this.gunHold.position.z = (this.gunCfg?.kind === 'pistol' || this.gunId === 'knife' ? -0.36 : -0.1) + this.kick * 0.03;
     if (!this.gunObj) return;
     // curl the fingers around the grip / foregrip (the clips leave them open)

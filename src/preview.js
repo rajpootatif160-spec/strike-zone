@@ -19,7 +19,7 @@ if (q.get('vm')) {
   const vmScene = new THREE.Scene(); vmScene.background = new THREE.Color(0x7d746a);
   vmScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const vd = new THREE.DirectionalLight(0xffffff, 1.6); vd.position.set(1, 2, 1); vmScene.add(vd);
   const vcam = new THREE.PerspectiveCamera(58, 2, 0.01, 10); const fakeCam = new THREE.PerspectiveCamera();
-  const R = { vmScene, cam: fakeCam, ql: 0, tuneVm() {} }; const vm = new ViewModel(R); vm.set(q.get('vm'), q.get('team') || 'G');
+  const R = { vmScene, cam: fakeCam, vmCam: vcam, ql: 0, tuneVm() {} }; const vm = new ViewModel(R); vm.set(q.get('vm'), q.get('team') || 'G');
   const ads = !!q.get('ads'), rl = !!q.get('rl');
   window.step = (n = 30) => { for (let i = 0; i < n; i++) vm.update(1 / 60, 0, rl, false, ads); r.render(vmScene, vcam); };
   if (q.get('side')) { vcam.position.set(0.9, -0.05, -0.3); vcam.lookAt(0.05, -0.15, -0.3); }

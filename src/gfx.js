@@ -51,6 +51,10 @@ export function loadEnv(r) {
 const GRADE = { uniforms: { tDiffuse: { value: null }, sat: { value: 1.1 }, con: { value: 1.16 }, vig: { value: 0.75 }, warm: { value: 0.035 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: 'uniform sampler2D tDiffuse; uniform float sat; uniform float con; uniform float vig; uniform float warm; varying vec2 vUv; void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float l = dot(c, vec3(0.2126,0.7152,0.0722)); c = mix(vec3(l), c, sat); c = (c-0.18)*con+0.18; c *= vec3(1.0+warm, 1.0, 1.0-warm); vec2 d = vUv-0.5; c *= 1.0 - vig*dot(d,d); gl_FragColor = vec4(max(c,vec3(0.0)), t.a); }' };
+// kills NaN / Inf / negative pixels before bloom and AO: one bad specular sample in the half-float buffer otherwise
+// gets blurred by the bloom mip chain into big black squares
+const SANITIZE = { uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b) || any(isinf(c))) c = vec3(0.0); gl_FragColor = vec4(clamp(c, 0.0, 24.0), 1.0); }' };
 const GRAIN = { uniforms: { tDiffuse: { value: null }, t: { value: 0 }, amt: { value: 0.028 } },
   vertexShader: GRADE.vertexShader,
   fragmentShader: 'uniform sampler2D tDiffuse; uniform float t; uniform float amt; varying vec2 vUv; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); float n = h(vUv*vec2(1731.0,977.0)+t) - 0.5; gl_FragColor = vec4(c.rgb + n*amt, c.a); }' };
@@ -63,8 +67,9 @@ export class Post {
     const r = this.r, size = r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: level > 1 ? 2 : 4 });
     const c = this.c = new EffectComposer(r, rt); c.setPixelRatio(1); c.setSize(size.x, size.y);
-    c.addPass(new RenderPass(this.scene, this.cam));
+    c.addPass(new RenderPass(this.scene, this.cam)); c.addPass(new ShaderPass(SANITIZE));
     if (level > 1) { const ao = this.ao = new GTAOPass(this.scene, this.cam, size.x, size.y); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.9; ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.6, thickness: 1.2, scale: 1.3, samples: 10, distanceFallOff: 1, screenSpaceRadius: false }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 8 }); c.addPass(ao); }
+    if (level > 1) c.addPass(new ShaderPass(SANITIZE));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.38, 0.6, 0.85); c.addPass(this.bloom);
     c.addPass(new ShaderPass(GRADE)); c.addPass(new OutputPass());
     this.grain = new ShaderPass(GRAIN); c.addPass(this.grain);

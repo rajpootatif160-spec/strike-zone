@@ -191,6 +191,7 @@ export class Renderer {
     for (const [id, m] of this.models) if (!seen.has(id)) { this.scene.remove(m.g); this.models.delete(id); }
   }
   muzzle(id) { const m = this.models.get(id); if (m) m.sol.fire(); }
+  botMuzzle(id, fb) { const m = this.models.get(id), mz = m?.sol?.muzzle; if (!mz || !m.g.visible) return fb; const v = mz.getWorldPosition(new THREE.Vector3()); return Number.isFinite(v.x) ? [v.x, v.y, v.z] : fb; }
   // ---------- objectives (hardpoint / domination zones, kill-confirmed tags) ----------
   syncObjectives(O, T, mode, hi, myTeam, time) {
     const objs = (this.objs ||= { zones: [], tags: new Map(), g: new THREE.Group() }); if (!objs.g.parent) this.scene.add(objs.g);
@@ -497,30 +498,53 @@ export class ViewModel {
     if (!left) { cuff.position.set(0.008, -0.05, 0.03); cuff.rotation.x = 0.75; } else { cuff.position.set(-0.005, -0.03, 0.05); cuff.rotation.x = 1.3; }
     return h;
   }
+  // realistic arms: the same rigged soldier as the third-person model (sleeves, armour, gloves with fingers), head and legs collapsed,
+  // camera at its eyes; two-bone IK puts each hand on the gun, then the hand is turned and the fingers curled round the grip
+  rig(team) {
+    this.rigs ||= {}; if (this.rigs[team]) return this.rigs[team];
+    const sol = new Soldier(team); sol.mount.visible = false; const B = sol.bones;
+    sol.model.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.material = o.material.clone(); o.material.color.multiplyScalar(0.62); o.material.userData.pbr = 1; o.material.envMapIntensity = 0.9; } });
+    sol.A.Idle.setEffectiveWeight(1); sol.A.Walk.setEffectiveWeight(0); sol.A.Run.setEffectiveWeight(0);
+    sol.hide = [B.Neck, B.LeftUpLeg, B.RightUpLeg].filter(Boolean);
+    return (this.rigs[team] = sol);
+  }
   set(id, team) {
     const key = id + team; if (this.cur === key) return; this.cur = key; this.sw = 1;
     this.root.clear(); const g = new THREE.Group(); this.gun = g; this.root.add(g); this.id = id;
-    const sleeveM = new THREE.MeshStandardMaterial({ map: camoTex(team), roughness: 0.92, metalness: 0, normalMap: this.fabN, normalScale: new THREE.Vector2(0.8, 0.8) }); sleeveM.userData.pbr = 1;
-    const cyl = (r0, r1) => { const geo = new THREE.CylinderGeometry(r1, r0, 1, 16, 1); return new THREE.Mesh(geo, sleeveM); };
-    this.arms = { RU: cyl(0.058, 0.05), RF: cyl(0.05, 0.04), LU: cyl(0.058, 0.05), LF: cyl(0.05, 0.04), RE: new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), sleeveM), LE: new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), sleeveM) };
-    for (const m of Object.values(this.arms)) this.root.add(m);
+    this.sol = this.rig(team); this.root.add(this.sol.root); this.sol.root.scale.setScalar(1.12); this.sol.root.position.set(0, -1.78, 0.0);
     const gk = id && id.startsWith('nade') ? 'nade' : id, c = GUN_FILES[gk] || { len: 0.2 }, glb = gk && cloneGun(gk);
     const pistol = c.kind === 'pistol', knife = gk === 'knife', nade = gk === 'nade'; this.kind = pistol ? 'pistol' : knife ? 'knife' : nade ? 'nade' : 'long';
     const S = nade ? 1.2 : 1; this.cfg = c;
-    if (glb) { glb.scale.setScalar(S); glb.rotation.set(0, Math.PI, 0); g.add(glb); glb.traverse((o) => { if (o.material) o.material.userData.pbr = 1; }); }
+    if (glb) { glb.scale.setScalar(S); glb.rotation.set(0, Math.PI, 0); g.add(glb); glb.traverse((o) => { if (o.material) { o.material.userData.pbr = 1; } }); }
     const top = glb?.userData.top != null ? glb.userData.top * S : 0.05; this.top = top;
-    // grip points in gun-local space (muzzle toward -Z)
-    const E = new THREE.Euler();
-    this.rh = this.hand(g, false, new THREE.Vector3(0.0, -0.035, 0.012), E.set(-0.2, 0, 0));
-    this.rWrist = new THREE.Vector3(0.012, -0.075, 0.05);
-    if (this.kind === 'long') { const fg = c.fg || 0.22; this.lh = this.hand(g, true, new THREE.Vector3(0, -0.03, -fg), new THREE.Euler(0, 0, 0)); this.lWrist = new THREE.Vector3(-0.01, -0.055, -fg + 0.06); }
-    else if (pistol) { this.lh = this.hand(g, true, new THREE.Vector3(-0.03, -0.05, 0.0), new THREE.Euler(0.9, 0.2, 0.3)); this.lWrist = new THREE.Vector3(-0.04, -0.085, 0.045); }
-    else this.lh = null;
-    this.muzzleZ = -(c.len || 0.3) * S - 0.02; this.flash.position.set(0, top * 0.55, this.muzzleZ); if (!knife && !nade) g.add(this.flash);
-    this.hipPos = this.kind === 'long' ? new THREE.Vector3(0.15, -0.165, -0.33) : pistol ? new THREE.Vector3(0.11, -0.13, -0.37) : new THREE.Vector3(0.16, -0.16, -0.3); this.hipYaw = this.kind === 'long' ? 0.07 : pistol ? 0.06 : 0.25;
-    this.adsPos = new THREE.Vector3(0, -top - 0.006, this.kind === 'long' ? -0.27 : -0.34);
-    this.L1 = 0.34; this.L2 = 0.33;
+    // gun-local space after the PI turn: muzzle toward -Z, grip at the origin
+    const mz = glb?.userData.muz; this.muz = mz ? new THREE.Vector3(-mz[0] * S, mz[1] * S, -mz[2] * S - 0.015) : new THREE.Vector3(0, top * 0.5, -(c.len || 0.3) * S);
+    this.flash.position.copy(this.muz); if (!knife && !nade) g.add(this.flash);
+    const fg = c.fg || 0.22;
+    // hand targets (wrist position, finger direction, palm normal) in gun-local space
+    this.hR = { p: new THREE.Vector3(0.028, -0.07, 0.055), f: new THREE.Vector3(-0.15, 0.55, -1), n: new THREE.Vector3(-1, 0, 0) };
+    if (knife || nade) this.hR = { p: new THREE.Vector3(0.0, -0.02, 0.06), f: new THREE.Vector3(-0.2, 0.2, -1), n: new THREE.Vector3(-1, 0.2, 0) };
+    this.hL = this.kind === 'long' ? { p: new THREE.Vector3(-0.035, -0.07, -fg + 0.06), f: new THREE.Vector3(0.35, 0.45, -1), n: new THREE.Vector3(0.35, 1, 0) }
+      : pistol ? { p: new THREE.Vector3(-0.045, -0.085, 0.05), f: new THREE.Vector3(0.45, 0.35, -1), n: new THREE.Vector3(1, 0.3, 0) } : null;
+    this.hipPos = this.kind === 'long' ? new THREE.Vector3(0.13, -0.17, -0.31) : pistol ? new THREE.Vector3(0.1, -0.14, -0.38) : new THREE.Vector3(0.16, -0.18, -0.34); this.hipYaw = this.kind === 'long' ? 0.05 : pistol ? 0.04 : 0.2;
+    this.adsPos = new THREE.Vector3(0, -top - 0.004, this.kind === 'long' ? -0.3 : -0.38);
     if (this.R.ql >= 1 && this.R.vmScene.environment) this.R.tuneVm();
+  }
+  muzzleNDC(out) { if (!this.gun) return null; this.gun.updateMatrixWorld(true); return out.copy(this.muz).applyMatrix4(this.gun.matrixWorld).project(this.R.vmCam); }
+  // point the hand's finger axis along `f` and its palm along `n` (both world), then curl the fingers
+  orientHand(side, f, n) {
+    const B = this.sol.bones, h = B[side + 'Hand'], mid = B[side + 'HandMiddle1'], idx = B[side + 'HandIndex1'], pk = B[side + 'HandPinky1']; if (!h || !mid) return;
+    const H = h.getWorldPosition(new THREE.Vector3());
+    this.sol.aimBone(h, mid.getWorldPosition(new THREE.Vector3()), H.clone().add(f));
+    if (idx && pk) { // roll round the finger axis so the palm faces n
+      const I = idx.getWorldPosition(new THREE.Vector3()).sub(H), P = pk.getWorldPosition(new THREE.Vector3()).sub(H), F = f.clone().normalize();
+      const cur = new THREE.Vector3().crossVectors(I, P).multiplyScalar(side === 'Right' ? 1 : -1); cur.sub(F.clone().multiplyScalar(cur.dot(F))).normalize();
+      const want = n.clone().sub(F.clone().multiplyScalar(n.dot(F))).normalize();
+      if (Number.isFinite(cur.x) && Number.isFinite(want.x)) { const dq = new THREE.Quaternion().setFromUnitVectors(cur, want), wq = h.getWorldQuaternion(new THREE.Quaternion()).premultiply(dq), pq = h.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); h.quaternion.copy(pq.multiply(wq)); h.updateMatrixWorld(true); }
+    }
+    for (const fn of ['Index', 'Middle', 'Ring', 'Pinky']) for (let j = 1; j <= 3; j++) { const b = B[side + 'Hand' + fn + j]; if (b) { b.rotation.x += j === 1 ? 1.0 : 1.2; } }
+    for (let j = 1; j <= 3; j++) { const b = B[side + 'HandThumb' + j]; if (b) b.rotation.z += (side === 'Right' ? -1 : 1) * 0.3; }
+    h.updateMatrixWorld(true);
   }
   fire(kind) { this.kick = kind === 'sniper' || kind === 'shotgun' ? 1.6 : kind === 'pistol' ? 0.9 : 0.6; this.flT = 0.045; this.flash.visible = true; this.flash.material.rotation = Math.random() * 6; }
   knife() { this.slash = 1; }
@@ -540,15 +564,18 @@ export class ViewModel {
     this.rlT = reload ? this.rlT + dt : 0; const rl = reload ? Math.min(1, this.rlT * 5) : 0; const cyc = reload ? Math.sin(Math.min(1, this.rlT / 1.1) * Math.PI) : 0;
     const P = this.hipPos.clone().lerp(this.adsPos, A);
     g.position.set(P.x + bx + brx + this.swX, P.y + by + br + this.swY - this.sw * 0.25 - rl * 0.06, P.z + this.kick * (0.045 - A * 0.02));
-    g.rotation.set(this.kick * (0.09 - A * 0.05) + rl * 0.35 + this.slash * -0.8 + this.swY * 0.8 + (this.kind === 'knife' ? 0.35 : 0), this.swX * 1.5 + this.slash * 0.6 + this.hipYaw * (1 - A), rl * 0.55 + this.slash * 0.5 + this.swX * 0.6 + (this.kind === 'long' ? -0.02 : 0) * (1 - A));
-    if (this.lh && this.kind === 'long') { const fg = this.cfg.fg || 0.22; this.lh.position.set(0, -0.035 - cyc * 0.11, -fg + cyc * (fg - 0.06)); this.lWrist.set(-0.03, -0.08 - cyc * 0.12, -fg + 0.07 + cyc * (fg - 0.04)); }
-    g.updateMatrixWorld(true); this.root.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert(), toRoot = (v) => v.clone().applyMatrix4(g.matrixWorld).applyMatrix4(inv);
-    const ar = this.arms, sR = new THREE.Vector3(0.24, -0.36, 0.24), sL = new THREE.Vector3(-0.24, -0.38, 0.16), ln = (a, b) => Math.max(0.16, a.distanceTo(b) * 0.54);
-    const wR = toRoot(this.rWrist), lr = ln(sR, wR), eR = solveElbow(sR, wR, lr, lr, new THREE.Vector3(0.8, -0.6, 0));
-    limb(ar.RU, sR, eR); limb(ar.RF, eR, wR); ar.RE.position.copy(eR);
-    const showL = !!this.lh; ar.LU.visible = ar.LF.visible = ar.LE.visible = showL;
-    if (showL) { const wL = toRoot(this.lWrist), ll = ln(sL, wL), eL = solveElbow(sL, wL, ll, ll, new THREE.Vector3(-0.7, -0.7, 0)); limb(ar.LU, sL, eL); limb(ar.LF, eL, wL); ar.LE.position.copy(eL); }
+    g.rotation.set(this.kick * (0.09 - A * 0.05) + rl * 0.18 + this.slash * -0.8 + this.swY * 0.8 + (this.kind === 'knife' ? 0.35 : 0), this.swX * 1.5 + this.slash * 0.6 + this.hipYaw * (1 - A), rl * 0.55 + this.slash * 0.5 + this.swX * 0.6 + (this.kind === 'long' ? -0.02 : 0) * (1 - A));
+    g.updateMatrixWorld(true);
+    const sol = this.sol; if (sol) {
+      sol.mixer.update(dt); for (const b of sol.hide) b.scale.setScalar(0.0001);
+      this.root.updateMatrixWorld(true);
+      const gq = g.getWorldQuaternion(new THREE.Quaternion()), W = (v) => v.clone().applyMatrix4(g.matrixWorld), D = (v) => v.clone().applyQuaternion(gq).normalize();
+      // reload: support hand drops to the magazine and comes back
+      let hL = this.hL; if (hL && this.kind === 'long' && cyc > 0) { const fg = this.cfg.fg || 0.22; hL = { p: hL.p.clone().lerp(new THREE.Vector3(-0.04, -0.17, -0.05), cyc), f: hL.f, n: hL.n }; void fg; }
+      sol.ik('Right', W(this.hR.p), new THREE.Vector3(0.8, -1, 0.3)); this.orientHand('Right', D(this.hR.f), D(this.hR.n));
+      if (hL) { sol.ik('Left', W(hL.p), new THREE.Vector3(-0.7, -1, 0.2)); this.orientHand('Left', D(hL.f), D(hL.n)); }
+      else { const B = sol.bones; if (B.LeftArm) { B.LeftArm.rotation.x += 0; } }
+    }
     if (this.flT > 0) { this.flT -= dt; if (this.flT <= 0) this.flash.visible = false; }
     this.root.visible = !scoped;
   }

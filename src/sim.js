@@ -1,7 +1,7 @@
 // Host-authoritative game simulation (no DOM). Runs on the host for solo and online play.
 import { World, CELL } from './world.js';
 import { getMap } from './maps.js';
-import { move, DT, K, eyeH, bodyH, RADIUS, HEAD_R } from './movement.js';
+import { move, DT, K, eyeH, bodyH, RADIUS, HEAD_R, HEAD_Y } from './movement.js';
 import { WEAPONS, NADES, GEAR, ECON, HEAD_MUL, LEG_MUL } from './weapons.js';
 import { BotBrain, botBuy } from './bots.js';
 
@@ -12,6 +12,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 export const MODE_NAME = { elim: 'Elimination rounds', tdm: 'Team Deathmatch', ffa: 'Free For All', kc: 'Kill Confirmed', hp: 'Hardpoint', dom: 'Domination' };
 export const scoreLimitFor = (c) => c.scoreLimit || ({ tdm: c.killLimit, ffa: Math.min(c.killLimit || 25, 25), kc: 30, hp: 200, dom: 150 })[c.mode] || c.killLimit;
+export const BOT_SPEED = 0.82; // bots move a little slower than a running player (5 m/s looked like sprinting on realistic models)
 export class Sim {
   constructor(cfg) {
     this.cfg = Object.assign({ map: 'dune', mode: 'elim', toWin: 8, killLimit: 40, timeLimit: 480, difficulty: 'normal', teamSize: 5, buyTime: 15, roundTime: 115 }, cfg);
@@ -178,7 +179,7 @@ export class Sim {
     p.yaw = inp.yaw; p.pitch = Math.max(-1.5, Math.min(1.5, inp.pitch));
     const frozen = this.phase === 'freeze' || this.phase === 'over' || this.phase === 'wait';
     const w = this.curW(p);
-    const sm = (w ? w.speed : 1) * (p.scoped ? 0.55 : 1);
+    const sm = (w ? w.speed : 1) * (p.scoped ? 0.55 : 1) * (p.bot ? BOT_SPEED : 1);
     move(this.world, p, inp, dt, sm, frozen);
     // weapon timers
     if (p.fireCd > 0) p.fireCd -= dt; if (p.switchT > 0) p.switchT -= dt;
@@ -419,13 +420,13 @@ export class Sim {
 
 // ray vs player hitboxes at state st=[x,y,z,cr]
 export function hitPlayer(o, d, st, maxT, pad = 0) {
-  const [x, y, z, cr] = st, h = 1.8 - 0.55 * cr, hy = 1.45 * h / 1.8;
+  const [x, y, z, cr] = st, h = 1.8 - 0.55 * cr, hy = HEAD_Y * h / 1.8; // same head height the bots aim at (movement.headY)
   // head sphere (matches the soldier model's head), then body box below it
   let best = null;
   const hc = [x, y + hy, z], hr = HEAD_R + pad;
   const oc = [o[0] - hc[0], o[1] - hc[1], o[2] - hc[2]], b = oc[0] * d[0] + oc[1] * d[1] + oc[2] * d[2], c = oc[0] ** 2 + oc[1] ** 2 + oc[2] ** 2 - hr * hr, disc = b * b - c;
   if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < maxT) best = { t, part: 'head' }; }
-  const r = 0.3 + pad, lo = [x - r, y, z - r], hi = [x + r, y + hy - 0.26, z + r];
+  const r = 0.3 + pad, lo = [x - r, y, z - r], hi = [x + r, y + hy - 0.2, z + r]; // body box reaches into the head sphere: no gap at the neck/shoulders
   let t0 = 0, t1 = best ? best.t : maxT;
   for (let a = 0; a < 3; a++) {
     if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) { t0 = 1; t1 = 0; break; } continue; }

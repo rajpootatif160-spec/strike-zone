@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 // Client/host game controller: fixed-step sim (host) or prediction (client), rendering, HUD, events.
 import { Sim, MODE_NAME, scoreLimitFor, TEAM_NAME } from './sim.js';
 import { World } from './world.js';
@@ -44,8 +45,8 @@ export class Game {
     if (this.role === 'client') { const s = this.world.spawns[this.myTeam][0]; this.pred = { x: s[0], y: 0, z: s[1], vx: 0, vy: 0, vz: 0, og: true, cr: 0, yaw: 0, sl: 0, slc: 0 }; }
     const me = this.sim?.players.get(this.myId); if (me) { inp.yaw = me.yaw; inp.pitch = 0; }
     else { const s = this.world.spawns[this.myTeam][0]; inp.yaw = Math.atan2(-(this.world.W / 2 - s[0]), -(this.world.D / 2 - s[1])); inp.pitch = 0; }
-    this.pumpI = setInterval(() => this.pump(), 5);
-    const loop = () => { if (this.stopped) return; this.frame(); this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop);
+    this.pumpI = setInterval(() => { try { this.pump(); } catch (err) { this.pumpErrs = (this.pumpErrs || 0) + 1; if (this.pumpErrs < 4) console.warn('sim error (recovered)', err); } }, 5);
+    const loop = () => { if (this.stopped) return; this.raf = requestAnimationFrame(loop); try { this.frame(); } catch (err) { this.frameErrs = (this.frameErrs || 0) + 1; if (this.frameErrs < 4) console.warn('frame error (recovered)', err); } }; this.raf = requestAnimationFrame(loop);
     if (this.role !== 'client') this.onEvent({ k: 'round', n: 1, ph: 'freeze' });
   }
   stop() { this.stopped = true; clearInterval(this.pumpI); cancelAnimationFrame(this.raf); this.input.enabled = false; this.input.unlockPointer(); this.hud.root.innerHTML = ''; }
@@ -81,6 +82,7 @@ export class Game {
     if (this.sim) {
       const me = this.sim.players.get(this.myId);
       if (me) { me.input = inp; this.prevMe = [me.x, me.y, me.z, me.cr]; }
+      for (const q of this.sim.players.values()) { q._px = q.x; q._py = q.y; q._pz = q.z; }
       this.sim.tick();
       const evs = this.sim.events.splice(0);
       for (const e of evs) this.onEvent(e);
@@ -123,13 +125,13 @@ export class Game {
     const e = this.eyePos(); this.shotFx(true, e, inp.yaw, inp.pitch, W); const yaw = inp.yaw + this.punch[1] * D2R, pitch = inp.pitch + this.punch[0] * D2R;
     const d = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
     const h = this.world.ray(e[0], e[1], e[2], d[0], d[1], d[2], 150), L = h ? h.t : 150;
-    this.R.tracer(this.muzzleWorld(e, inp.yaw, inp.pitch), [e[0] + d[0] * L, e[1] + d[1] * L, e[2] + d[2] * L]);
+    this.R.tracer(this.vmMuzzle(this.muzzleWorld(e, inp.yaw, inp.pitch)), [e[0] + d[0] * L, e[1] + d[1] * L, e[2] + d[2] * L]);
   }
   // muzzle light, drifting smoke and an ejected shell for every shot
   shotFx(me, e, yaw, pitch, W) {
     const R = this.R, k = W.kind; if (k === 'knife') return;
     if (me) {
-      const r = [Math.cos(yaw), 0, -Math.sin(yaw)], f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], mz = this.muzzleWorld(e, yaw, pitch);
+      const r = [Math.cos(yaw), 0, -Math.sin(yaw)], f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], mz = this.vmMuzzle(this.muzzleWorld(e, yaw, pitch));
       R.muzzleLight(mz, k === 'sniper' || k === 'shotgun' ? 1.4 : 1);
       if (Math.random() < 0.7) R.puff([mz[0] + f[0] * 0.1, mz[1] + 0.02, mz[2] + f[2] * 0.1], 0xb8b8b8, 0.16, 0.7, 0.25);
       if (k !== 'sniper' || true) { const p0 = [e[0] + r[0] * 0.2 + f[0] * 0.3, e[1] - 0.14 + f[1] * 0.3, e[2] + r[2] * 0.2 + f[2] * 0.3]; R.eject(p0, [r[0] * (1.6 + Math.random()) + f[0] * -0.2, 1.7 + Math.random() * 0.8, r[2] * (1.6 + Math.random()) + f[2] * -0.2], k === 'shotgun'); }
@@ -142,6 +144,12 @@ export class Game {
   eyePos() {
     if (this.sim) { const p = this.sim.players.get(this.myId); if (!p) return [0, 0, 0]; return [p.x, p.y + eyeH(p), p.z]; }
     const p = this.pred; return [p.x, p.y + eyeH(p), p.z];
+  }
+  // world point that lines up on screen with the viewmodel's barrel tip (vm and world cameras have different FOVs)
+  vmMuzzle(fallback) {
+    const ndc = this.vm?.muzzleNDC?.(this._mz ||= new THREE.Vector3()); if (!ndc || !Number.isFinite(ndc.x) || !this.vm.root.visible) return fallback;
+    const cam = this.R.cam; cam.updateMatrixWorld(); const p = new THREE.Vector3(ndc.x, ndc.y, 0.5).unproject(cam), o = cam.position;
+    const d = p.sub(o).normalize().multiplyScalar(0.9); return [o.x + d.x, o.y + d.y, o.z + d.z];
   }
   muzzleWorld(e, yaw, pitch) { const r = [Math.cos(yaw), 0, -Math.sin(yaw)], f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]; return [e[0] + r[0] * 0.18 + f[0] * 0.6, e[1] - 0.16 + f[1] * 0.6, e[2] + r[2] * 0.18 + f[2] * 0.6]; }
   // ---------- networking (client side) ----------
@@ -189,7 +197,7 @@ export class Game {
         if (me) { if (host) { this.vm.fire(W.kind); play(W.sound, 0.85); this.kickAdd(W.kind); this.shotFx(true, this.eyePos(), this.input.yaw, this.input.pitch, W); } }
         else { this.R.muzzle(e.id); play(W.sound, this.att(e.o[0], e.o[2])); this.shotFx(false, e.o, 0, 0, W); }
         e.e.forEach((end, i) => {
-          if ((!me || host) && i < 3) this.R.tracer(me ? this.muzzleWorld(this.eyePos(), this.input.yaw, this.input.pitch) : [e.o[0], e.o[1] - 0.2, e.o[2]], end, me ? 0xffe08a : 0xffd070);
+          if ((!me || host) && i < 3) this.R.tracer(me ? this.vmMuzzle(this.muzzleWorld(this.eyePos(), this.input.yaw, this.input.pitch)) : this.R.botMuzzle(e.id, [e.o[0], e.o[1] - 0.2, e.o[2]]), end, me ? 0xffe08a : 0xffd070);
           if (end[3]) { this.R.decal(end, end[3]); if (i < 3) { this.R.puff(end, 0xb0a898, 0.25, 0.35, 0.4); this.R.impact(end, end[3]); } }
           if (end[4]) this.R.puff(end, 0xaa1010, 0.35, 0.35, -0.3);
         });
@@ -290,7 +298,9 @@ export class Game {
   }
   // ---------- render frame ----------
   players() {
-    if (this.sim) return [...this.sim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, cr: p.cr, alive: p.alive, hp: p.hp, rl: p.reloadT > 0, w: p.slot === 4 ? 'nade_' + p.nadeSel : p.inv[p.slot] }));
+    if (this.sim) { const a = Math.min(1, this.acc / (DT * 1000)); // render other players between the last two fixed steps (smooth at any frame rate)
+      const L = (p, k, pk) => (p[pk] == null || Math.abs(p.x - p._px) + Math.abs(p.z - p._pz) > 1.5 ? p[k] : p[pk] + (p[k] - p[pk]) * a);
+      return [...this.sim.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, x: L(p, 'x', '_px'), y: L(p, 'y', '_py'), z: L(p, 'z', '_pz'), yaw: p.yaw, pitch: p.pitch, cr: p.cr, alive: p.alive, hp: p.hp, rl: p.reloadT > 0, w: p.slot === 4 ? 'nade_' + p.nadeSel : p.inv[p.slot] })); }
     // client: interpolate 100 ms in the past
     const S = this.snaps; if (!S.length) return [];
     const rt = performance.now() - 105; let a = S[0], b = S[0];
