@@ -26,6 +26,9 @@ export class Renderer {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.autoClear = false;
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.shadowMap.autoUpdate = false;
+    // GPU reset (driver timeout on a weak GPU) used to leave a frozen frame: keep the context restorable and drop to Low when it comes back
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('WebGL context lost'); }, false);
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; try { localStorage.setItem('sz.qcap', '0'); localStorage.setItem('sz.ql', '0'); this.setLevel(0); this.r.shadowMap.needsUpdate = true; } catch { } }, false);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(80, 1, 0.05, 600); this.cam.rotation.order = 'YXZ';
     this.vmScene = new THREE.Scene(); this.vmCam = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
     this.vmScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const vd = new THREE.DirectionalLight(0xffffff, 1.6); vd.position.set(1, 2, 1); this.vmScene.add(vd); const rim = new THREE.DirectionalLight(0xbfd8ff, 1.2); rim.position.set(-2, 0.5, -1.5); this.vmScene.add(rim);
@@ -368,8 +371,8 @@ export class Renderer {
     if (this.post.level !== l) this.post.build(l); this.applyEnv(); this.qAcc = { t: 0, n: 0, good: 0, warm: 3 };
   }
   async applyEnv() {
-    if (!this.scene) return; if (this.ql < 1) { this.scene.environment = null; this.vmScene.environment = null; if (this.sky) this.sky.visible = true; if (this.dayBg) this.scene.background = this.dayBg; this.r.shadowMap.autoUpdate = false; return; }
-    this.r.shadowMap.autoUpdate = this.ql >= 2 && !!this.settings.shadows; // High: characters cast live shadows
+    if (!this.scene) return; if (this.ql < 1) { this.liveShadows = false; this.scene.environment = null; this.vmScene.environment = null; if (this.sky) this.sky.visible = true; if (this.dayBg) this.scene.background = this.dayBg; this.r.shadowMap.autoUpdate = false; return; }
+    this.r.shadowMap.autoUpdate = false; this.liveShadows = this.ql >= 2 && !!this.settings.shadows; // High: characters cast live shadows (refreshed every 3rd frame)
     const th = this.world?.map?.theme; const c = th ? new THREE.Color(th.sky[0]) : null, day = c && (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) > 0.28;
     if (day) { const sky = await loadSky(); if (sky && this.ql >= 1 && this.world?.map?.theme === th) { this.dayBg ||= this.scene.background; this.scene.background = sky; this.scene.backgroundIntensity = 1; if (this.sky) this.sky.visible = false; } }
     if (!this.envTex) { this.envTex = await (this.envP ||= loadEnv(this.r).catch(() => null)); }
@@ -444,7 +447,7 @@ export class Renderer {
     this.fx = this.fx.filter((f) => f.life > 0);
   }
   tuneVm() { this.vmScene.traverse((o) => { if (o.material?.isMeshStandardMaterial && !o.material.userData.vmTuned && !o.material.userData.pbr) { o.material.userData.vmTuned = 1; o.material.metalness = Math.max(o.material.metalness, 0.55); o.material.roughness = Math.min(o.material.roughness, 0.42); o.material.needsUpdate = true; } }); }
-  render(dt = 0.016) { this.autoTick(dt); if (this.ql >= 1 && this.vmScene.environment && (this.vmTick = (this.vmTick || 0) + 1) % 30 === 1) this.tuneVm(); this.r.clear(); if (this.post.level) this.post.render(dt); else this.r.render(this.scene, this.cam); this.r.clearDepth(); if (this.vm && this.vm.visible) this.r.render(this.vmScene, this.vmCam); }
+  render(dt = 0.016) { if (this.lost) return; this.autoTick(dt); if (this.liveShadows && this.ql >= 2 && ((this.shTick = (this.shTick || 0) + 1) % 3 === 0)) this.r.shadowMap.needsUpdate = true; if (this.ql >= 1 && this.vmScene.environment && (this.vmTick = (this.vmTick || 0) + 1) % 30 === 1) this.tuneVm(); this.r.clear(); if (this.post.level) this.post.render(dt); else this.r.render(this.scene, this.cam); this.r.clearDepth(); if (this.vm && this.vm.visible) this.r.render(this.vmScene, this.vmCam); }
 }
 
 // ---------- first-person viewmodel ----------

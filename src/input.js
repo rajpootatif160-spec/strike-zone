@@ -45,7 +45,7 @@ export class Input {
     canvas.addEventListener('wheel', (e) => { if (this.locked) this.cb.wheel?.(Math.sign(e.deltaY)); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) { this.mouse = 0; this.cb.unlock?.(); } });
   }
-  lock() { try { const r = this.cv.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(() => { try { this.cv.requestPointerLock(); } catch { } }); } catch { } }
+  lock() { const q = (o) => { try { const r = o ? this.cv.requestPointerLock(o) : this.cv.requestPointerLock(); return r && r.catch ? r : Promise.resolve(); } catch (e) { return Promise.reject(e); } }; q({ unadjustedMovement: true }).catch(() => q().catch(() => {})); }
   unlockPointer() { if (document.pointerLockElement) document.exitPointerLock(); }
   qcSel() { const q = this.qc; if (!q || Math.hypot(q.x, q.y) < 25) return -1; const a = Math.atan2(q.y, q.x); return a > -Math.PI * 3 / 4 && a <= -Math.PI / 4 ? 0 : a > -Math.PI / 4 && a <= Math.PI / 4 ? 1 : a > Math.PI / 4 && a <= Math.PI * 3 / 4 ? 2 : 3; } // 0 up, 1 right, 2 down, 3 left
   clamp() { this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch)); }
