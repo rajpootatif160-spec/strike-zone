@@ -1,0 +1,16 @@
+import { chromium } from 'playwright';
+const URL = process.env.URL || 'https://rajpootatif160-spec.github.io/strike-zone/';
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 800, height: 450 } }); const errs = [];
+p.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
+await p.goto(URL + '?q=low', { waitUntil: 'domcontentloaded' });
+const hash = await p.evaluate(() => [...document.scripts].map((s) => s.src).find((s) => /index-/.test(s)));
+await p.click('#play');
+await p.waitForFunction(() => window.__sz?.state()?.phase === 'live' || window.__sz?.state()?.phase === 'freeze', null, { timeout: 180000 });
+await p.evaluate(() => { if (__sz.skipFreeze) __sz.skipFreeze(); const R = __szGame.R; R.r.render = () => {}; if (R.post) R.post.render = () => {}; });
+await p.waitForFunction(() => __sz.state().phase === 'live', null, { timeout: 30000 });
+await p.keyboard.down('KeyW'); await p.waitForTimeout(1500); await p.keyboard.up('KeyW');
+const st = await p.evaluate(() => { const s = __sz.state(); return { phase: s.phase, players: [...__sz.sim().players.values()].length, me: s.me && { alive: s.me.alive, hp: s.me.hp }, js: document.querySelector('script[src*="index-"]')?.src }; });
+console.log(JSON.stringify({ hash, st, errors: errs }));
+await b.close();
+if (errs.length) process.exit(1);
