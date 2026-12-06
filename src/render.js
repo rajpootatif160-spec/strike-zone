@@ -566,8 +566,8 @@ export class ViewModel {
     // reload: gun rolls, dips and the support hand drops to the magazine and back
     this.rlT = reload ? this.rlT + dt : 0; const rl = reload ? Math.min(1, this.rlT * 5) : 0; const cyc = reload ? Math.sin(Math.min(1, this.rlT / 1.1) * Math.PI) : 0;
     const P = this.hipPos.clone().lerp(this.adsPos, A);
-    g.position.set(P.x + bx + brx + this.swX, P.y + by + br + this.swY - this.sw * 0.25 - rl * 0.06, P.z + this.kick * (0.045 - A * 0.02));
-    g.rotation.set(this.kick * (0.09 - A * 0.05) + rl * 0.18 + this.slash * -0.8 + this.swY * 0.8 + (this.kind === 'knife' ? 0.35 : 0), this.swX * 1.5 + this.slash * 0.6 + this.hipYaw * (1 - A), rl * 0.55 + this.slash * 0.5 + this.swX * 0.6 + (this.kind === 'long' ? -0.02 : 0) * (1 - A));
+    g.position.set(P.x + bx + brx + this.swX, P.y + by + br + this.swY - this.sw * 0.25 - rl * 0.04, P.z + this.kick * (0.045 - A * 0.02));
+    g.rotation.set(this.kick * (0.09 - A * 0.05) + rl * 0.18 + this.slash * -0.8 + this.swY * 0.8 + (this.kind === 'knife' ? 0.35 : 0), this.swX * 1.5 + this.slash * 0.6 + this.hipYaw * (1 - A), rl * 0.3 + this.slash * 0.5 + this.swX * 0.6 + (this.kind === 'long' ? -0.02 : 0) * (1 - A));
     g.updateMatrixWorld(true);
     const sol = this.sol; if (sol) {
       sol.mixer.update(dt); for (const b of sol.hide) b.scale.setScalar(0.0001);
